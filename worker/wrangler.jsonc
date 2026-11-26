@@ -1,0 +1,31 @@
+{
+  // Upswing BRL-Rail Agent — Celo Mainnet (chainId 42220) USDt <-> Ripio wBRL Corridor & x402 Edge Worker
+  // Built by Upswing Labs for Loops House — Agents Open for Business ($0/mo Cloudflare Workers Free Tier)
+  // ZERO private keys on edge! Only optional X402_API_KEY secret via `npx wrangler secret put X402_API_KEY`.
+  "name": "upswing-brlrail",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-11-26",
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "CHAIN_ID": "42220",
+    "PAY_TO_ADDRESS": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+    "ATTRIBUTION_TAG": "celo_3eb0fab28eb0",
+    "ERC8004_IDENTITY_REGISTRY": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+    "ERC8004_REPUTATION_REGISTRY": "0x8004BAa17C55a88189AE136b182e5fdA19dE9b63",
+    "ERC8004_AGENT_ID": "0",
+    "X402_FACILITATOR_URL": "https://api.x402.celo.org",
+    "TEXTILE_API_BASE": "https://api.textilecredit.com",
+    "PUBLIC_BASE_URL": "https://upswing-brlrail.upswing-labs.workers.dev",
+    "REPO_URL": "https://github.com/Upswing-Labs/celo-brl-rail-agent"
+  }
+}

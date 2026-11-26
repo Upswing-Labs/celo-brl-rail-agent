@@ -708,7 +708,7 @@ Both target tracks weight **50% of the entire score** on real-world usage:
 
 ## 7. Concrete Repository & Directory Structure
 
-Target public GitHub repo (new clean repo created during hackathon window, mirrored in `c:\LFC1\SURVIVOR-UPSWING\products\celo_brl_rail_agent\`):
+Target public GitHub repo (new clean repo created during hackathon window: `https://github.com/Upswing-Labs/celo-brl-rail-agent`):
 
 ```text
 products/celo_brl_rail_agent/

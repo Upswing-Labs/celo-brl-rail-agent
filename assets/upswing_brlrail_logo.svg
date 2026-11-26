@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Upswing BRL-Rail Agent Logo">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#131D30"/>
+      <stop offset="100%" stop-color="#070B14"/>
+    </radialGradient>
+    <clipPath id="squircle">
+      <rect x="28" y="28" width="456" height="456" rx="90"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" fill="#090D16"/>
+  <rect x="28" y="28" width="456" height="456" rx="90" fill="url(#bg)"/>
+  <g clip-path="url(#squircle)" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1">
+    <path d="M64 28V484M128 28V484M192 28V484M256 28V484M320 28V484M384 28V484M448 28V484"/>
+    <path d="M28 64H484M28 128H484M28 192H484M28 256H484M28 320H484M28 384H484M28 448H484"/>
+  </g>
+  <rect x="28" y="28" width="456" height="456" rx="90" fill="none" stroke="#FCFF52" stroke-opacity="0.35" stroke-width="3"/>
+  <rect x="34" y="34" width="444" height="444" rx="86" fill="none" stroke="#10B981" stroke-opacity="0.35" stroke-width="1.5"/>
+  <circle cx="256" cy="256" r="151" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+  <path d="M 88 201 A 176 176 0 0 1 430 232" fill="none" stroke="#FCFF52" stroke-width="11" stroke-linecap="round"/>
+  <path d="M 424 311 A 176 176 0 0 1 82 280" fill="none" stroke="#10B981" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="88" cy="201" r="10" fill="#090D16" stroke="#FCFF52" stroke-width="4"/>
+  <circle cx="430" cy="232" r="10" fill="#090D16" stroke="#FCFF52" stroke-width="4"/>
+  <circle cx="424" cy="311" r="10" fill="#090D16" stroke="#10B981" stroke-width="4"/>
+  <circle cx="82" cy="280" r="10" fill="#090D16" stroke="#10B981" stroke-width="4"/>
+  <rect x="228" y="130" width="19" height="32" rx="7" fill="#FCFF52"/>
+  <rect x="228" y="350" width="19" height="32" rx="7" fill="#10B981"/>
+  <path d="M164 154h128a16 16 0 0 1 16 16v62a16 16 0 0 1-16 16H164v-28h116v-38H164z" fill="#FCFF52"/>
+  <path d="M164 265h160a16 16 0 0 1 16 16v62a16 16 0 0 1-16 16H164v-28h148v-38H164z" fill="#10B981"/>
+  <rect x="164" y="154" width="29" height="205" rx="10" fill="#F4F8FF"/>
+  <path d="M323 214 L362 175" stroke="#FCFF52" stroke-width="14" stroke-linecap="round"/>
+  <polygon points="371,166 332,166 371,205" fill="#FCFF52"/>
+</svg>

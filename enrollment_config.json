@@ -1,0 +1,19 @@
+{
+  "hackathon": "Loops House - Agents Open for Business",
+  "event_url": "https://www.loops.house/agents-open-for-business",
+  "playground_url": "https://www.loops.house/agents-open-for-business/playground/ideate",
+  "submit_url": "https://www.loops.house/agents-open-for-business/playground/submit",
+  "organization": "Upswing Labs",
+  "builder_handle": "@upswing-labs",
+  "repo_url": "https://github.com/Upswing-Labs/celo-brl-rail-agent",
+  "worker_url": "https://upswing-brlrail.upswing-labs.workers.dev",
+  "chain_id": 42220,
+  "agent_wallet_address": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+  "agent_key_env_var": "CELO_AGENT_KEY_FILE",
+  "erc8021_attribution_tag": "celo_3eb0fab28eb0",
+  "target_tracks": [
+    "Stablecoin Corridors (Textile FX)",
+    "Altana Smart Agentic Wallets"
+  ],
+  "enrolled_utc": "2026-11-26T20:23:00Z"
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@upswing-labs/celo-brl-rail-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Celo Mainnet (42220) execution scripts for Upswing BRL-Rail Agent (ERC-8004, ERC-8021, Textile FX, Altana Smart Agentic Wallet, usebuy.ai x402).",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "register:dry": "node register_erc8004.mjs",
+    "register:live": "node register_erc8004.mjs --live",
+    "corridor:dry": "node run_textile_corridor.mjs",
+    "corridor:live": "node run_textile_corridor.mjs --live",
+    "altana:dry": "node run_altana_spend_guard.mjs",
+    "altana:live": "node run_altana_spend_guard.mjs --live",
+    "usebuy:dry": "node run_usebuy_intel.mjs",
+    "usebuy:live": "node run_usebuy_intel.mjs --live"
+  },
+  "dependencies": {
+    "@altananetwork/sdk": "^1.2.0",
+    "@celo/attribution-tags": "^0.7.0",
+    "viem": "^2.45.0"
+  }
+}
