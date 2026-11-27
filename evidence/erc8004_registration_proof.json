@@ -1,0 +1,25 @@
+{
+  "mode": "LIVE_CONFIRMED",
+  "chainId": 42220,
+  "wallet": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+  "registry": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+  "functionName": "register",
+  "agentId": "10154",
+  "agentURI": "https://upswing-brlrail.upswing-labs.workers.dev/agent.json",
+  "txHash": "0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1",
+  "blockNumber": "83836916",
+  "gasUsed": "238739",
+  "celoscanUrl": "https://celoscan.io/tx/0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1",
+  "scan8004Url": "https://8004scan.io/agents/celo/10154",
+  "attributionVerification": {
+    "verified": true,
+    "expectedTag": "celo_3eb0fab28eb0",
+    "codes": [
+      "upswing_brlrail",
+      "celo_3eb0fab28eb0"
+    ],
+    "schemaId": 0,
+    "method": "@celo/attribution-tags:verifyTx"
+  },
+  "timestamp": "2026-11-27T00:01:15.540Z"
+}
