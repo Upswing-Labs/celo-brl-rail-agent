@@ -4,8 +4,8 @@
   <img src="./assets/upswing_brlrail_logo.png" alt="Upswing BRL-Rail Agent Logo" width="144" height="144"/>
 </p>
 
-> **Autonomous Brazilian Real (`Ripio wBRL`) ↔ `USD₮` Stablecoin Corridor, Celo Native x402 Machine-Payable FX Intelligence API, and Altana Smart Agentic Wallet Zero-Ruin Spend Guard on Celo Mainnet (`chainId: 42220`).**  
-> Built by **Upswing Labs** (`ops@upswing-labs.dev` · `@upswinglabs`) for **Loops House — Agents Open for Business** (Tracks: *Stablecoin Corridors / Textile FX* & *Altana Smart Agentic Wallets*).
+> **Autonomous Brazilian Real (`Ripio wBRL`) ↔ `USD₮` Stablecoin Corridor, Celo Native x402 Machine-Payable FX Intelligence API, Altana Smart Agentic Wallet Zero-Ruin Spend Guard, Self Agent ID Proof-of-Human Verification, and Agent Vault Zero-Credential Connector on Celo Mainnet (`chainId: 42220`).**  
+> Built by **Upswing Labs** (`ops@upswing-labs.dev` · `@upswinglabs`) for **Loops House — Agents Open for Business** (All 4 Tracks: *Stablecoin Corridors / Textile FX*, *Altana Smart Agentic Wallets*, *Verified Agent Payments / Self Agent ID*, and *Online & Onchain Checkout / Agent Vault*).
 
 ---
 
@@ -14,9 +14,13 @@
 | Component | Live Verified Value |
 |---|---|
 | **Production Dashboard & x402 API** | [`https://upswing-brlrail.upswing-labs.workers.dev`](https://upswing-brlrail.upswing-labs.workers.dev) (`$0/mo` Cloudflare Workers Free Tier) |
+| **ERC-8004 Identity NFT (Live)** | Agent **`#10154`** ([`8004scan.io/agents/celo/10154`](https://8004scan.io/agents/celo/10154)) |
 | **ERC-8004 Metadata URI** | [`https://upswing-brlrail.upswing-labs.workers.dev/agent.json`](https://upswing-brlrail.upswing-labs.workers.dev/agent.json) (also `/.well-known/agent-card.json`) |
 | **Live Corridor Telemetry (Free)** | [`https://upswing-brlrail.upswing-labs.workers.dev/api/corridor/live`](https://upswing-brlrail.upswing-labs.workers.dev/api/corridor/live) |
-| **x402 FX Corridor Quote (`$0.005 USD₮` / `0.03 wBRL`)** | [`https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/fx-quote`](https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/fx-quote) |
+| **x402 FX Corridor Quote (`$0.005 USD₮` / `0.03 wBRL`)** | [`https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/fx-quote`](https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/fx-quote) *(auto 60% off with Self Agent ID)* |
+| **Track 3 · Self-Verified x402 Tier (`$0.002 USD₮` / `0.012 wBRL`)** | [`https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/verified-fx-quote`](https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/verified-fx-quote) *(HTTP 403 if unverified; shared per-human nullifier quota)* |
+| **Track 3 · Self Agent ID Live Status & Badge** | [`https://upswing-brlrail.upswing-labs.workers.dev/self-agent`](https://upswing-brlrail.upswing-labs.workers.dev/self-agent) |
+| **Track 4 · Agent Vault Status, Validator & Webhook** | [`https://upswing-brlrail.upswing-labs.workers.dev/agent-vault`](https://upswing-brlrail.upswing-labs.workers.dev/agent-vault) · `POST /api/agent-vault/validate-tokens` · `POST /api/agent-vault/webhook` |
 | **x402 Zero-Ruin Guard Check (`$0.005 USD₮` / `0.03 wBRL`)** | [`https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/guard-check`](https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/guard-check) |
 | **Health Endpoint** | [`https://upswing-brlrail.upswing-labs.workers.dev/health`](https://upswing-brlrail.upswing-labs.workers.dev/health) |
 | **Agent / PayTo Wallet (Celo Mainnet `42220`)** | `0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0` |

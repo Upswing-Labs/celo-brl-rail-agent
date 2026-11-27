@@ -1,0 +1,29 @@
+{
+  "mode": "STATUS_CHECK",
+  "chainId": 42220,
+  "rpcUrl": "https://celo-rpc.publicnode.com",
+  "registry": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+  "humanProofProvider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+  "queriedAddress": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+  "verifiedOnChain": false,
+  "onChain": {
+    "agentKey": "0x0000000000000000000000004d9e88f9ba578d546cdb620219f8f519ff11b1c0",
+    "registryAddress": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+    "isVerified": false,
+    "agentId": "0",
+    "hasHumanProof": false,
+    "isProofFresh": false,
+    "nullifier": "0",
+    "agentCountForHuman": "0",
+    "proofProvider": "0x0000000000000000000000000000000000000000",
+    "expectedSelfProvider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+    "providerMatchesSelf": false,
+    "proofExpiresAtUnix": null,
+    "proofExpiresAt": null,
+    "judgeVerifyUrl": null
+  },
+  "selfApiInfo": null,
+  "judgeVerifyUrl": "https://agent-api.self.xyz/api/agent/info/42220/<agentId>",
+  "nextRegistrationCli": "npx -p @selfxyz/agent-sdk self-agent register init --network mainnet --mode linked --human-address 0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0 --minimum-age 18 --ofac --out .self-mainnet-session.json",
+  "timestamp": "2026-11-27T03:52:01.013Z"
+}

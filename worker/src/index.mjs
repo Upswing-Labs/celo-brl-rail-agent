@@ -7,14 +7,54 @@
  * ZERO private keys live on edge. Only optional `env.X402_API_KEY` secret for api.x402.celo.org.
  */
 
+import {
+  DEFAULT_CELO_RPC,
+  DEFAULT_HUMAN_DAILY_QUOTA,
+  SELF_API_BASE,
+  SELF_CONTRACTS,
+  SELF_HEADERS,
+  SELF_SELECTORS,
+  createSelfAgentService,
+} from "./self_agent_id.mjs";
+import { addressToAgentKey } from "./self_crypto.mjs";
+import {
+  AGENT_VAULT_ENDPOINTS,
+  AGENT_VAULT_WEBHOOK_EVENTS,
+  classifyAgentVaultToken,
+  computeAgentVaultWebhookSignature,
+  createAgentVaultTelemetryStore,
+  validateAgentVaultAction,
+  verifyAgentVaultWebhookSignature,
+} from "./agent_vault.mjs";
+
+export {
+  AGENT_VAULT_ENDPOINTS,
+  AGENT_VAULT_WEBHOOK_EVENTS,
+  SELF_API_BASE,
+  SELF_CONTRACTS,
+  SELF_HEADERS,
+  SELF_SELECTORS,
+  classifyAgentVaultToken,
+  computeAgentVaultWebhookSignature,
+  validateAgentVaultAction,
+  verifyAgentVaultWebhookSignature,
+};
+
 export const CELO_CHAIN_ID = 42220;
 export const CELO_CAIP2 = "eip155:42220";
 export const DEFAULT_PAY_TO = "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0";
 export const DEFAULT_ATTRIBUTION_TAG = "celo_3eb0fab28eb0";
+export const DEFAULT_ERC8004_AGENT_ID = 10154;
 export const DEFAULT_PUBLIC_URL = "https://upswing-brlrail.upswing-labs.workers.dev";
 export const DEFAULT_REPO_URL = "https://github.com/Upswing-Labs/celo-brl-rail-agent";
 export const DEFAULT_FACILITATOR_URL = "https://api.x402.celo.org";
 export const DEFAULT_TEXTILE_API = "https://api.textilecredit.com";
+
+export const SELF_VERIFIED_X402_PRICING = Object.freeze({
+  discountPct: 60,
+  usdtAtomic: "2000", // $0.002 USDt (vs $0.005 standard)
+  wbrlAtomic: "12000000000000000", // 0.012 wBRL (vs 0.03 wBRL standard)
+});
 
 export const CONTRACTS = Object.freeze({
   USDT: "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
@@ -24,6 +64,11 @@ export const CONTRACTS = Object.freeze({
   CELO: "0x471EcE3750Da237f93B8E339c536989b8978a438",
   ERC8004_IDENTITY: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
   ERC8004_REPUTATION: "0x8004BAa17C55a88189AE136b182e5fdA19dE9b63",
+  SELF_AGENT_REGISTRY: SELF_CONTRACTS.REGISTRY,
+  SELF_HUMAN_PROOF_PROVIDER: SELF_CONTRACTS.HUMAN_PROOF_PROVIDER,
+  SELF_REPUTATION_REGISTRY: SELF_CONTRACTS.REPUTATION_REGISTRY,
+  SELF_VALIDATION_REGISTRY: SELF_CONTRACTS.VALIDATION_REGISTRY,
+  CELO_AGENT_VISA: SELF_CONTRACTS.CELO_AGENT_VISA,
   TEXTILE_LIMIT_ORDER_REACTOR: "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3",
   TEXTILE_VAULT_ORDER_EXECUTOR: "0x01b006d5c687bde182aa36F542f1f014144742e2",
   TEXTILE_FEE_CONTROLLER: "0x356f4FBe18893997D2F893AE8860eD6060b4521d",
@@ -87,6 +132,11 @@ export const ALLOWLISTED_CONTRACTS = Object.freeze({
     name: "Altana Orchestrator v0.5.5",
     address: CONTRACTS.ALTANA_ORCHESTRATOR,
     role: "EIP-7702 Smart Agentic Wallet intent execution relay",
+  },
+  [CONTRACTS.SELF_AGENT_REGISTRY.toLowerCase()]: {
+    name: "Self Agent ID Registry (Soulbound Proof-of-Human)",
+    address: CONTRACTS.SELF_AGENT_REGISTRY,
+    role: "ZK passport proof-of-human verification registry on Celo Mainnet",
   },
 });
 
@@ -270,9 +320,9 @@ export function buildCorsHeaders() {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers":
-      "Content-Type, Authorization, X-PAYMENT, PAYMENT-SIGNATURE, X-Payment-Signature, X-API-Key",
+      "Content-Type, Authorization, X-PAYMENT, PAYMENT-SIGNATURE, X-Payment-Signature, X-API-Key, x-self-agent-address, x-self-agent-signature, x-self-agent-timestamp, x-self-agent-keytype, x-self-agent-key, X-AgentPay-Signature",
     "Access-Control-Expose-Headers":
-      "PAYMENT-REQUIRED, X-Payment-Required, PAYMENT-RESPONSE, X-Payment-Response, X-Upswing-Attribution",
+      "PAYMENT-REQUIRED, X-Payment-Required, PAYMENT-RESPONSE, X-Payment-Response, X-Upswing-Attribution, X-Self-Agent-Verified, X-Self-Agent-Id, X-Self-Discount-Applied, X-Self-Human-Quota-Remaining",
   };
 }
 
@@ -291,13 +341,28 @@ function jsonResponse(body, status = 200, extraHeaders = {}) {
 
 function resolveRuntimeConfig(env, requestUrl) {
   const origin = (env?.PUBLIC_BASE_URL || "").trim() || new URL(requestUrl).origin;
+  const parsedAgentId = Number.parseInt(env?.ERC8004_AGENT_ID ?? String(DEFAULT_ERC8004_AGENT_ID), 10);
+  const parsedSelfId = Number.parseInt(env?.SELF_AGENT_ID || "0", 10);
+  const parsedSybil = Number.parseInt(env?.SELF_SYBIL_LIMIT || "0", 10);
+  const parsedQuota = Number.parseInt(env?.SELF_DAILY_QUOTA_PER_HUMAN || String(DEFAULT_HUMAN_DAILY_QUOTA), 10);
   return {
     chainId: Number.parseInt(env?.CHAIN_ID || String(CELO_CHAIN_ID), 10) || CELO_CHAIN_ID,
+    celoRpcUrl: (env?.CELO_RPC_URL || DEFAULT_CELO_RPC).trim(),
     payTo: (env?.PAY_TO_ADDRESS || DEFAULT_PAY_TO).trim(),
     attributionTag: (env?.ATTRIBUTION_TAG || DEFAULT_ATTRIBUTION_TAG).trim(),
     erc8004Registry: (env?.ERC8004_IDENTITY_REGISTRY || CONTRACTS.ERC8004_IDENTITY).trim(),
     erc8004Reputation: (env?.ERC8004_REPUTATION_REGISTRY || CONTRACTS.ERC8004_REPUTATION).trim(),
-    erc8004AgentId: Number.parseInt(env?.ERC8004_AGENT_ID || "0", 10) || 0,
+    erc8004AgentId: Number.isFinite(parsedAgentId) ? parsedAgentId : DEFAULT_ERC8004_AGENT_ID,
+    selfAgentRegistry: (env?.SELF_AGENT_REGISTRY || CONTRACTS.SELF_AGENT_REGISTRY).trim(),
+    selfHumanProofProvider: (env?.SELF_HUMAN_PROOF_PROVIDER || CONTRACTS.SELF_HUMAN_PROOF_PROVIDER).trim(),
+    selfAgentId: Number.isFinite(parsedSelfId) && parsedSelfId > 0 ? parsedSelfId : 0,
+    selfSybilLimit: Number.isFinite(parsedSybil) && parsedSybil >= 0 ? parsedSybil : 0,
+    selfDailyQuotaPerHuman: Number.isFinite(parsedQuota) && parsedQuota > 0 ? parsedQuota : DEFAULT_HUMAN_DAILY_QUOTA,
+    agentVaultApiUrl: ((env?.AGENT_VAULT_API_URL || AGENT_VAULT_ENDPOINTS.API_URL).trim()).replace(/\/+$/, ""),
+    agentVaultMcpUrl: (env?.AGENT_VAULT_MCP_URL || AGENT_VAULT_ENDPOINTS.MCP_URL).trim(),
+    agentVaultTargetSite: (env?.AGENT_VAULT_TARGET_SITE || "https://github.com/login").trim(),
+    agentVaultWebhookSecret: (env?.AGENT_VAULT_WEBHOOK_SECRET || "").trim(),
+    agentVaultWalletAddress: (env?.AGENT_VAULT_WALLET_ADDRESS || "").trim(),
     facilitatorUrl: ((env?.X402_FACILITATOR_URL || DEFAULT_FACILITATOR_URL).trim()).replace(/\/+$/, ""),
     textileApiBase: ((env?.TEXTILE_API_BASE || DEFAULT_TEXTILE_API).trim()).replace(/\/+$/, ""),
     publicUrl: origin.replace(/\/+$/, ""),
@@ -570,6 +635,18 @@ export function buildAgentMetadata(cfg) {
         endpoint: `${cfg.publicUrl}/v1/x402/guard-check`,
       },
       {
+        name: "x402-verified-human",
+        endpoint: `${cfg.publicUrl}/v1/x402/verified-fx-quote`,
+      },
+      {
+        name: "self-agent-id",
+        endpoint: `${cfg.publicUrl}/self-agent`,
+      },
+      {
+        name: "agent-vault",
+        endpoint: `${cfg.publicUrl}/agent-vault`,
+      },
+      {
         name: "MCP",
         endpoint: `${cfg.publicUrl}/mcp`,
         version: "2025-06-18",
@@ -588,16 +665,46 @@ export function buildAgentMetadata(cfg) {
         pricing: "free",
       },
       {
-        name: "Institutional BRL FX Corridor Quote (x402)",
+        name: "Institutional BRL FX Corridor Quote (x402 — 60% discount with Self Agent ID)",
         method: "GET",
         url: `${cfg.publicUrl}/v1/x402/fx-quote`,
-        pricing: "$0.005 USDt / 0.03 wBRL",
+        pricing: "$0.005 USDt / 0.03 wBRL ($0.002 USDt / 0.012 wBRL for Self-verified agents)",
+      },
+      {
+        name: "Self-Verified Human-Backed BRL FX Corridor Tier (Self Agent ID + x402)",
+        method: "GET",
+        url: `${cfg.publicUrl}/v1/x402/verified-fx-quote`,
+        pricing: "$0.002 USDt / 0.012 wBRL (requires valid Self Agent ID proof on Celo Mainnet; per-human nullifier quota)",
       },
       {
         name: "Zero-Ruin Pre-Trade Contract & Spend Guard Check (x402)",
         method: "GET",
         url: `${cfg.publicUrl}/v1/x402/guard-check`,
         pricing: "$0.005 USDt / 0.03 wBRL",
+      },
+      {
+        name: "Self Agent ID Live Proof-of-Human Status & Badge",
+        method: "GET",
+        url: `${cfg.publicUrl}/self-agent`,
+        pricing: "free",
+      },
+      {
+        name: "Agent Vault Zero-Credential Connector Status & Guardrail",
+        method: "GET",
+        url: `${cfg.publicUrl}/agent-vault`,
+        pricing: "free",
+      },
+      {
+        name: "Agent Vault Mock-Token & Spend-Rule Validator",
+        method: "POST",
+        url: `${cfg.publicUrl}/api/agent-vault/validate-tokens`,
+        pricing: "free",
+      },
+      {
+        name: "Agent Vault Signed Card Webhook Receiver (X-AgentPay-Signature)",
+        method: "POST",
+        url: `${cfg.publicUrl}/api/agent-vault/webhook`,
+        pricing: "signed-webhook",
       },
       {
         name: "Health & Corridor Status",
@@ -612,7 +719,36 @@ export function buildAgentMetadata(cfg) {
         agentRegistry: `eip155:${cfg.chainId}:${cfg.erc8004Registry}`,
       },
     ],
-    supportedTrust: ["reputation", "altana-keystore-session-guard"],
+    supportedTrust: [
+      "reputation",
+      "altana-keystore-session-guard",
+      "self-agent-id-zk-passport",
+      "agent-vault-mock-token-proxy",
+    ],
+    selfAgentId: {
+      registry: cfg.selfAgentRegistry,
+      humanProofProvider: cfg.selfHumanProofProvider,
+      reputationRegistry: CONTRACTS.SELF_REPUTATION_REGISTRY,
+      validationRegistry: CONTRACTS.SELF_VALIDATION_REGISTRY,
+      celoAgentVisa: CONTRACTS.CELO_AGENT_VISA,
+      agentId: cfg.selfAgentId > 0 ? cfg.selfAgentId : null,
+      status: cfg.selfAgentId > 0 ? "configured" : "pending_passport_scan",
+      judgeVerifyUrl: cfg.selfAgentId > 0 ? `${SELF_API_BASE}/api/agent/info/${cfg.chainId}/${cfg.selfAgentId}` : null,
+      verifiedEndpoint: `${cfg.publicUrl}/v1/x402/verified-fx-quote`,
+      verifiedDiscountPct: SELF_VERIFIED_X402_PRICING.discountPct,
+      perHumanDailySubsidizedQuota: cfg.selfDailyQuotaPerHuman,
+    },
+    agentVault: {
+      mcpEndpoint: cfg.agentVaultMcpUrl,
+      apiEndpoint: cfg.agentVaultApiUrl,
+      proxyEndpoint: AGENT_VAULT_ENDPOINTS.PROXY_URL,
+      targetSignInWebsite: cfg.agentVaultTargetSite,
+      zeroCredentialExposure: true,
+      walletRail: "Celo Mainnet x402 (USDC / USDt / USAt via Agent Vault pay_request)",
+      statusEndpoint: `${cfg.publicUrl}/agent-vault`,
+      validateEndpoint: `${cfg.publicUrl}/api/agent-vault/validate-tokens`,
+      webhookEndpoint: `${cfg.publicUrl}/api/agent-vault/webhook`,
+    },
     x402: {
       version: 2,
       facilitator: cfg.facilitatorUrl,
@@ -669,6 +805,7 @@ export function evaluateGuardCheck({
   maxSlippageBps = 75,
   roundTrip = false,
   corridor,
+  selfAgentVerification = null,
 }) {
   const normalizedTarget = (targetContract || CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR).trim();
   const targetLower = normalizedTarget.toLowerCase();
@@ -762,9 +899,11 @@ export function evaluateGuardCheck({
     });
   }
 
+  const selfVerified = Boolean(selfAgentVerification?.valid);
+  const effectiveCap = selfVerified ? Math.max(cap, cap * 2) : cap;
   const verdict = riskFlags.length === 0 ? "ALLOW" : "BLOCK";
-  const capAtomicUsdt = String(Math.max(1, Math.round(cap * 1_000_000)));
-  const capAtomicWbrl = String(BigInt(Math.max(1, Math.ceil(cap * (corridor.midRateBrlPerUsd || 5.8)))) * 10n ** 18n);
+  const capAtomicUsdt = String(Math.max(1, Math.round(effectiveCap * 1_000_000)));
+  const capAtomicWbrl = String(BigInt(Math.max(1, Math.ceil(effectiveCap * (corridor.midRateBrlPerUsd || 5.8)))) * 10n ** 18n);
 
   return {
     verdict,
@@ -772,6 +911,21 @@ export function evaluateGuardCheck({
     chainId: CELO_CHAIN_ID,
     targetContract: normalizedTarget,
     matchedAllowlistEntry: allowEntry || null,
+    selfAgentTrustTier: selfVerified ? "HUMAN_VERIFIED_INSTITUTIONAL" : "STANDARD_UNVERIFIED",
+    selfAgentAttestation: selfVerified
+      ? {
+          verified: true,
+          agentId: selfAgentVerification.agentId,
+          agentAddress: selfAgentVerification.agentAddress,
+          nullifier: selfAgentVerification.nullifier,
+          proofExpiresAt: selfAgentVerification.proofExpiresAt,
+          capMultiplier: 2,
+        }
+      : {
+          verified: false,
+          capMultiplier: 1,
+          note: "Sign request with @selfxyz/agent-sdk (Self Agent ID) to unlock 2x institutional guard headroom and 60% x402 fee discount.",
+        },
     riskFlags,
     checks,
     corridorSnapshot: {
@@ -1117,12 +1271,70 @@ curl -i "${cfg.publicUrl}/v1/x402/guard-check?target=${CONTRACTS.TEXTILE_LIMIT_O
     </div>
   </section>
 
+  <section class="grid" style="margin-top:18px">
+    <div class="card">
+      <div class="card-head">
+        <h2>Track 3 · Self Agent ID (ZK Passport Proof-of-Human)</h2>
+        <span class="tag">${cfg.selfAgentId > 0 ? `AGENT #${cfg.selfAgentId}` : "PENDING PASSPORT SCAN"}</span>
+      </div>
+      <div style="font-size:.83rem;color:var(--muted);margin-bottom:12px">
+        Cryptographic <span class="mono">x-self-agent-*</span> signature recovery + live Celo Mainnet <span class="mono">SelfAgentRegistry</span> reads gate institutional corridor discounts &amp; shared per-human nullifier quotas.
+      </div>
+      <div class="guard-list">
+        <div class="guard-item">
+          <span><strong>SelfAgentRegistry (Celo 42220)</strong><br/><span class="mono" style="color:var(--muted);font-size:.73rem">${cfg.selfAgentRegistry}</span></span>
+          <a class="pill" href="https://celoscan.io/address/${cfg.selfAgentRegistry}" target="_blank">Celoscan ↗</a>
+        </div>
+        <div class="guard-item">
+          <span><strong>Verified-Human x402 Tier</strong><br/><span style="color:var(--muted)">60% fee discount + shared nullifier quota (${cfg.selfDailyQuotaPerHuman}/human/day)</span></span>
+          <span class="mono accent-g">$0.002 USDt</span>
+        </div>
+        <div class="guard-item">
+          <span><strong>Unverified Agent Gate</strong><br/><span style="color:var(--muted)">Unsigned or unverified agents rejected on <span class="mono">/v1/x402/verified-fx-quote</span></span></span>
+          <span class="mono accent-r">HTTP 403</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="btn ghost" id="probeSelfStatusBtn" type="button">Inspect /self-agent</button>
+        <button class="btn ghost" id="probeSelfGateBtn" type="button">Test 403 Gate (/verified-fx-quote)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Track 4 · Agent Vault (Zero-Credential Proxy + x402 Wallet)</h2>
+        <span class="tag">MOCK TOKENS ONLY</span>
+      </div>
+      <div style="font-size:.83rem;color:var(--muted);margin-bottom:12px">
+        Agents sign in to regular websites (e.g. <span class="mono">${cfg.agentVaultTargetSite}</span>) using <span class="mono">av_login_*</span> mock tokens inside Agent Vault&rsquo;s URL-locked enclave and pay x402 on Celo via <span class="mono">av_wallet_*</span> &mdash; zero passwords or card numbers ever touch LLM context.
+      </div>
+      <div class="guard-list">
+        <div class="guard-item">
+          <span><strong>Hosted MCP &amp; API</strong><br/><span class="mono" style="color:var(--muted);font-size:.73rem">${cfg.agentVaultMcpUrl}</span></span>
+          <span class="mono accent-y">OAuth / Bearer</span>
+        </div>
+        <div class="guard-item">
+          <span><strong>Zero-Credential Validator</strong><br/><span style="color:var(--muted)">Blocks raw PANs, passwords &amp; private keys before fill</span></span>
+          <span class="mono accent-g">ACTIVE</span>
+        </div>
+        <div class="guard-item">
+          <span><strong>Signed Webhook Receiver</strong><br/><span class="mono" style="color:var(--muted);font-size:.73rem">POST /api/agent-vault/webhook (X-AgentPay-Signature)</span></span>
+          <span class="mono">${cfg.agentVaultWebhookSecret ? "BOUND" : "READY"}</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="btn ghost" id="probeVaultBtn" type="button">Inspect /agent-vault</button>
+      </div>
+    </div>
+  </section>
+
   <footer class="foot">
-    <div>Built by <strong>Upswing Labs</strong> · PayTo <a href="https://celoscan.io/address/${cfg.payTo}" target="_blank" class="mono">${cfg.payTo}</a></div>
+    <div>Built by <strong>Upswing Labs</strong> · PayTo <a href="https://celoscan.io/address/${cfg.payTo}" target="_blank" class="mono">${cfg.payTo}</a> · ERC-8004 <a href="https://8004scan.io/agents/celo/${cfg.erc8004AgentId}" target="_blank" class="mono">#${cfg.erc8004AgentId}</a></div>
     <div>
       <a href="/health">/health</a> ·
       <a href="/agent.json">/agent.json</a> ·
-      <a href="/.well-known/agent-card.json">agent-card.json</a> ·
+      <a href="/self-agent">/self-agent</a> ·
+      <a href="/agent-vault">/agent-vault</a> ·
       <a href="/api/corridor/live">/api/corridor/live</a> ·
       <a href="${cfg.repoUrl}" target="_blank">Upswing-Labs/celo-brl-rail-agent</a>
     </div>
@@ -1201,6 +1413,9 @@ async function probe(path) {
 }
 document.getElementById("probeFxBtn").addEventListener("click", () => probe("/v1/x402/fx-quote?amountUsd=" + encodeURIComponent(numEl.value)));
 document.getElementById("probeGuardBtn").addEventListener("click", () => probe("/v1/x402/guard-check?target=${CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR}&amountUsd=" + encodeURIComponent(numEl.value)));
+document.getElementById("probeSelfStatusBtn").addEventListener("click", () => probe("/self-agent"));
+document.getElementById("probeSelfGateBtn").addEventListener("click", () => probe("/v1/x402/verified-fx-quote?amountUsd=" + encodeURIComponent(numEl.value)));
+document.getElementById("probeVaultBtn").addEventListener("click", () => probe("/agent-vault"));
 </script>
 </body>
 </html>`;
@@ -1210,6 +1425,8 @@ export function createWorker(deps = {}) {
   const fetchFn = deps.fetchFn || ((input, init) => fetch(input, init));
   const nowFn = deps.now || (() => Date.now());
   const cacheTtlMs = deps.cacheTtlMs ?? 30_000;
+  const selfAgentService = createSelfAgentService({ fetchFn, nowFn, cacheTtlMs });
+  const agentVaultTelemetry = createAgentVaultTelemetryStore();
 
   let corridorCache = null;
   let corridorCacheExpiresAt = 0;
@@ -1303,19 +1520,29 @@ export function createWorker(deps = {}) {
     }
   }
 
-  async function handlePaidX402({ request, cfg, description, computePayload }) {
+  async function handlePaidX402({
+    request,
+    cfg,
+    description,
+    computePayload,
+    usdtAmount = X402_ASSETS.USDT.amount,
+    wbrlAmount = X402_ASSETS.WBRL.amount,
+    extraResponseHeaders = {},
+    onSettled = null,
+  }) {
     const challenge = buildX402Challenge({
       resourceUrl: request.url,
       description,
       payTo: cfg.payTo,
       attributionTag: cfg.attributionTag,
-      usdtAmount: X402_ASSETS.USDT.amount,
-      wbrlAmount: X402_ASSETS.WBRL.amount,
+      usdtAmount,
+      wbrlAmount,
     });
     const encodedChallenge = utf8ToBase64(JSON.stringify(challenge));
     const challengeHeaders = {
       "PAYMENT-REQUIRED": encodedChallenge,
       "X-Payment-Required": encodedChallenge,
+      ...extraResponseHeaders,
     };
 
     const rawPayment =
@@ -1448,16 +1675,20 @@ export function createWorker(deps = {}) {
       attributionTag: cfg.attributionTag,
     };
     const encodedReceipt = utf8ToBase64(JSON.stringify(receipt));
+    const postSettle = onSettled ? await onSettled(receipt) : null;
 
     return jsonResponse(
       {
         ...businessResult,
+        ...(postSettle?.bodyPatch || {}),
         settlement: receipt,
       },
       200,
       {
         "PAYMENT-RESPONSE": encodedReceipt,
         "X-Payment-Response": encodedReceipt,
+        ...extraResponseHeaders,
+        ...(postSettle?.headers || {}),
       }
     );
   }
@@ -1500,6 +1731,28 @@ export function createWorker(deps = {}) {
               description: "Return x402 v2 payment requirements for USDt (EIP-3009) and Ripio wBRL (Permit2).",
               inputSchema: { type: "object", properties: {} },
             },
+            {
+              name: "check_self_agent_status",
+              description: "Query live Celo Mainnet SelfAgentRegistry (0xaC3D...5944) proof-of-human status for an EVM agent address.",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  address: { type: "string", description: "Optional EVM address (defaults to Upswing BRL-Rail agent wallet)" },
+                },
+              },
+            },
+            {
+              name: "validate_agent_vault_tokens",
+              description: "Validate an Agent Vault fill_login / pay_request payload against mock-token grammar, URL locking, and spend limits.",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  action: { type: "string", enum: ["fill_login", "fill_checkout", "pay_request"] },
+                  targetUrl: { type: "string" },
+                  fields: { type: "array" },
+                },
+              },
+            },
           ],
         },
       });
@@ -1507,6 +1760,7 @@ export function createWorker(deps = {}) {
 
     if (method === "tools/call") {
       const toolName = body?.params?.name;
+      const toolArgs = body?.params?.arguments || {};
       if (toolName === "get_corridor_live") {
         const corridor = await fetchLiveCorridor(cfg);
         return jsonResponse({
@@ -1526,6 +1780,26 @@ export function createWorker(deps = {}) {
           jsonrpc: "2.0",
           id,
           result: { content: [{ type: "text", text: JSON.stringify(challenge, null, 2) }] },
+        });
+      }
+      if (toolName === "check_self_agent_status") {
+        const targetAddr = String(toolArgs.address || cfg.payTo).trim();
+        const onChain = await selfAgentService.readOnChainStatus(addressToAgentKey(targetAddr), {
+          rpcUrl: cfg.celoRpcUrl,
+          registryAddress: cfg.selfAgentRegistry,
+        });
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text: JSON.stringify(onChain, null, 2) }] },
+        });
+      }
+      if (toolName === "validate_agent_vault_tokens") {
+        const report = validateAgentVaultAction(toolArgs);
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text: JSON.stringify(report, null, 2) }] },
         });
       }
       return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${toolName}` } }, 404);
@@ -1577,8 +1851,25 @@ export function createWorker(deps = {}) {
             network: CELO_CAIP2,
             pay_to: cfg.payTo,
             attribution_tag: cfg.attributionTag,
+            erc8004_agent_id: cfg.erc8004AgentId,
             erc8004_registry: cfg.erc8004Registry,
             erc8004_reputation_registry: cfg.erc8004Reputation,
+            self_agent_id: {
+              registry: cfg.selfAgentRegistry,
+              human_proof_provider: cfg.selfHumanProofProvider,
+              agent_id: cfg.selfAgentId > 0 ? cfg.selfAgentId : null,
+              status: cfg.selfAgentId > 0 ? "configured" : "pending_passport_scan",
+              verified_discount_pct: SELF_VERIFIED_X402_PRICING.discountPct,
+              per_human_daily_quota: cfg.selfDailyQuotaPerHuman,
+            },
+            agent_vault: {
+              mcp_url: cfg.agentVaultMcpUrl,
+              api_url: cfg.agentVaultApiUrl,
+              target_website: cfg.agentVaultTargetSite,
+              webhook_configured: Boolean(cfg.agentVaultWebhookSecret),
+              wallet_configured: Boolean(cfg.agentVaultWalletAddress),
+              zero_credential_exposure: true,
+            },
             x402_facilitator: cfg.facilitatorUrl,
             x402_api_key_configured: Boolean(cfg.x402ApiKey),
             corridor: {
@@ -1592,6 +1883,188 @@ export function createWorker(deps = {}) {
             },
             timestamp: new Date(nowFn()).toISOString(),
           });
+        }
+
+        if (request.method === "GET" && (path === "/self-agent" || path === "/api/self-agent/status")) {
+          const queryAddress = (url.searchParams.get("address") || cfg.payTo).trim();
+          const queryAgentId = url.searchParams.get("agentId") || (cfg.selfAgentId > 0 ? String(cfg.selfAgentId) : "");
+          const bypassCache = url.searchParams.get("refresh") === "1";
+
+          if (!/^0x[0-9a-fA-F]{40}$/.test(queryAddress)) {
+            return jsonResponse({ error: "invalid_address", detail: "Expected 20-byte EVM address." }, 400);
+          }
+
+          let onChain = null;
+          let rpcError = null;
+          try {
+            onChain = await selfAgentService.readOnChainStatus(addressToAgentKey(queryAddress), {
+              rpcUrl: cfg.celoRpcUrl,
+              registryAddress: cfg.selfAgentRegistry,
+              bypassCache,
+            });
+          } catch (err) {
+            rpcError = String(err?.message || err);
+          }
+
+          const effectiveAgentId =
+            (onChain && onChain.agentId !== "0" ? onChain.agentId : "") ||
+            (/^[1-9][0-9]*$/.test(queryAgentId) ? queryAgentId : "");
+          const selfApiInfo = effectiveAgentId
+            ? await selfAgentService.fetchSelfApiAgentInfo(effectiveAgentId, { chainId: cfg.chainId })
+            : null;
+
+          const verifiedLive = Boolean(
+            onChain?.isVerified && onChain?.isProofFresh && onChain?.providerMatchesSelf
+          );
+          const isSelfWallet = queryAddress.toLowerCase() === cfg.payTo.toLowerCase();
+
+          return jsonResponse({
+            service: "upswing-brlrail-agent",
+            track: "Track 3 — Verified Agent Payments (Self Agent ID)",
+            chainId: cfg.chainId,
+            network: CELO_CAIP2,
+            contracts: {
+              selfAgentRegistry: cfg.selfAgentRegistry,
+              selfHumanProofProvider: cfg.selfHumanProofProvider,
+              selfReputationRegistry: CONTRACTS.SELF_REPUTATION_REGISTRY,
+              selfValidationRegistry: CONTRACTS.SELF_VALIDATION_REGISTRY,
+              celoAgentVisa: CONTRACTS.CELO_AGENT_VISA,
+            },
+            queriedAddress: queryAddress,
+            isOwnAgentWallet: isSelfWallet,
+            verificationState: verifiedLive
+              ? "verified_onchain"
+              : rpcError
+                ? "rpc_unavailable"
+                : isSelfWallet
+                  ? "pending_passport_scan"
+                  : "unverified_agent",
+            verifiedOnChain: verifiedLive,
+            onChain,
+            rpcError,
+            selfApiInfo,
+            judgeVerifyUrl: effectiveAgentId
+              ? `${SELF_API_BASE}/api/agent/info/${cfg.chainId}/${effectiveAgentId}`
+              : `${SELF_API_BASE}/api/agent/info/${cfg.chainId}/<agentId>`,
+            identityGatedCapabilities: {
+              strictVerifiedRoute: `${cfg.publicUrl}/v1/x402/verified-fx-quote`,
+              unverifiedBehavior: "HTTP 403 Forbidden (rejected prior to x402 payment or quote)",
+              verifiedX402DiscountPct: SELF_VERIFIED_X402_PRICING.discountPct,
+              verifiedPriceUsdtAtomic: SELF_VERIFIED_X402_PRICING.usdtAtomic,
+              verifiedPriceWbrlAtomic: SELF_VERIFIED_X402_PRICING.wbrlAtomic,
+              standardPriceUsdtAtomic: X402_ASSETS.USDT.amount,
+              perHumanNullifierDailyQuota: cfg.selfDailyQuotaPerHuman,
+              sybilLimitSetting: cfg.selfSybilLimit,
+              requiredHeaders: [SELF_HEADERS.SIGNATURE, SELF_HEADERS.TIMESTAMP, SELF_HEADERS.ADDRESS],
+            },
+            checkedAt: new Date(nowFn()).toISOString(),
+          });
+        }
+
+        if ((request.method === "GET" || request.method === "POST") && path === "/api/self-agent/verify") {
+          const rawBody = request.method === "POST" ? await request.text() : "";
+          const verification = await selfAgentService.verifySignedRequest({
+            request,
+            rawBody,
+            rpcUrl: cfg.celoRpcUrl,
+            registryAddress: cfg.selfAgentRegistry,
+            sybilLimit: cfg.selfSybilLimit,
+          });
+          return jsonResponse(verification, verification.valid ? 200 : 403, {
+            "X-Self-Agent-Verified": verification.valid ? "true" : "false",
+            ...(verification.agentId ? { "X-Self-Agent-Id": String(verification.agentId) } : {}),
+          });
+        }
+
+        if (request.method === "GET" && (path === "/agent-vault" || path === "/api/agent-vault/status")) {
+          const recentWebhooks = agentVaultTelemetry.getRecentEvents();
+          return jsonResponse({
+            service: "upswing-brlrail-agent",
+            track: "Track 4 — Online & Onchain Checkout (Agent Vault)",
+            chainId: cfg.chainId,
+            network: CELO_CAIP2,
+            integrationStatus: {
+              connectorReady: true,
+              zeroCredentialExposureEnforced: true,
+              webhookSecretConfigured: Boolean(cfg.agentVaultWebhookSecret),
+              agentVaultWalletConfigured: Boolean(cfg.agentVaultWalletAddress),
+              agentVaultWalletAddress: cfg.agentVaultWalletAddress || null,
+            },
+            officialEndpoints: {
+              mcpServer: cfg.agentVaultMcpUrl,
+              httpApi: cfg.agentVaultApiUrl,
+              proxyEnclaveWs: AGENT_VAULT_ENDPOINTS.PROXY_URL,
+              walletDashboard: AGENT_VAULT_ENDPOINTS.WALLET_DASHBOARD_URL,
+              playwrightSdkTarball: AGENT_VAULT_ENDPOINTS.PLAYWRIGHT_SDK_TARBALL,
+            },
+            workflow: {
+              targetRegularWebsite: cfg.agentVaultTargetSite,
+              cardSpendUsd: 0,
+              web2AuthFlow: "Agent signs into regular website via fill_login with av_login_<label>_(email|password)_<uid> mock tokens inside URL-locked proxy enclave (zero passwords exposed to LLM context/logs).",
+              onchainX402Flow: "Agent Vault Celo Mainnet wallet (av_wallet_<uid>) calls pay_request on https://gateway.usebuy.ai ($0.005 USDt) inside Agent Card spending rules.",
+              spendLimitRuleDemo: {
+                perTxLimitUsd: 0.01,
+                dailyLimitUsd: 0.02,
+                withinCapExampleUsd: 0.005,
+                overCapExampleUsd: 0.05,
+                expectedRefusalCode: "limit_reached",
+              },
+            },
+            workerEndpoints: {
+              status: `${cfg.publicUrl}/agent-vault`,
+              tokenAndSpendValidator: `${cfg.publicUrl}/api/agent-vault/validate-tokens`,
+              signedWebhookReceiver: `${cfg.publicUrl}/api/agent-vault/webhook`,
+            },
+            webhookTelemetry: {
+              signatureHeader: "X-AgentPay-Signature",
+              supportedEvents: AGENT_VAULT_WEBHOOK_EVENTS,
+              recentEventCount: recentWebhooks.length,
+              recentEvents: recentWebhooks,
+            },
+            checkedAt: new Date(nowFn()).toISOString(),
+          });
+        }
+
+        if (request.method === "POST" && path === "/api/agent-vault/validate-tokens") {
+          let payload;
+          try {
+            payload = await request.json();
+          } catch {
+            return jsonResponse({ error: "invalid_json", detail: "Expected JSON body." }, 400);
+          }
+          const report = validateAgentVaultAction(payload);
+          return jsonResponse(report, report.verdict === "BLOCK" ? 403 : 200);
+        }
+
+        if (request.method === "POST" && path === "/api/agent-vault/webhook") {
+          const rawBody = await request.text();
+          if (!cfg.agentVaultWebhookSecret) {
+            return jsonResponse(
+              {
+                error: "webhook_secret_not_configured",
+                detail: "Bind AGENT_VAULT_WEBHOOK_SECRET (`whsec_...`) via `npx wrangler secret put AGENT_VAULT_WEBHOOK_SECRET`.",
+              },
+              503
+            );
+          }
+          const sigHeader = request.headers.get("X-AgentPay-Signature");
+          const sigCheck = await verifyAgentVaultWebhookSignature({
+            rawBody,
+            signatureHeader: sigHeader,
+            secret: cfg.agentVaultWebhookSecret,
+            nowMs: nowFn(),
+          });
+          if (!sigCheck.valid) {
+            return jsonResponse({ error: sigCheck.code, detail: sigCheck.error }, 401);
+          }
+          let event;
+          try {
+            event = JSON.parse(rawBody);
+          } catch {
+            return jsonResponse({ error: "invalid_json", detail: "Signed webhook body is not valid JSON." }, 400);
+          }
+          const recorded = agentVaultTelemetry.recordEvent(event);
+          return jsonResponse({ received: true, ...recorded }, 200);
         }
 
         if (request.method === "GET" && path === "/api/corridor/live") {
@@ -1615,14 +2088,78 @@ export function createWorker(deps = {}) {
           });
         }
 
-        if (request.method === "GET" && (path === "/v1/x402/fx-quote" || path === "/api/v1/brl-signal")) {
+        // Track 3 STRICT Self Agent ID-gated x402 institutional corridor tier:
+        // Unverified agents are turned away (HTTP 403); verified human-backed agents get 60% off x402 fee
+        // and share a per-human ZK nullifier daily quota across all agents backed by the same person!
+        if (request.method === "GET" && path === "/v1/x402/verified-fx-quote") {
+          const selfCheck = await selfAgentService.verifySignedRequest({
+            request,
+            rawBody: "",
+            rpcUrl: cfg.celoRpcUrl,
+            registryAddress: cfg.selfAgentRegistry,
+            sybilLimit: cfg.selfSybilLimit,
+          });
+          if (!selfCheck.valid) {
+            return jsonResponse(
+              {
+                error: selfCheck.code,
+                detail: selfCheck.error,
+                access: "DENIED_UNVERIFIED_AGENT",
+                selfAgentRegistry: cfg.selfAgentRegistry,
+                howToVerify: "Register your agent with Self Agent ID on Celo Mainnet (https://docs.self.xyz/docs/agent-id/quickstart/) and sign requests via @selfxyz/agent-sdk.",
+                unverifiedFallbackRoute: `${cfg.publicUrl}/v1/x402/fx-quote`,
+              },
+              403,
+              { "X-Self-Agent-Verified": "false" }
+            );
+          }
+
+          const quotaPeek = selfAgentService.checkAndConsumeHumanQuota({
+            nullifier: selfCheck.nullifier,
+            agentId: selfCheck.agentId,
+            agentAddress: selfCheck.agentAddress,
+            dailyLimit: cfg.selfDailyQuotaPerHuman,
+            consume: false,
+          });
+          if (!quotaPeek.allowed) {
+            return jsonResponse(
+              {
+                error: "human_nullifier_quota_exceeded",
+                detail: `Daily subsidized institutional FX quota (${quotaPeek.dailyLimit}/day per verified human) exhausted across agents sharing human nullifier ${quotaPeek.nullifier}.`,
+                selfIdentity: {
+                  verified: true,
+                  agentId: selfCheck.agentId,
+                  agentAddress: selfCheck.agentAddress,
+                  nullifier: selfCheck.nullifier,
+                },
+                humanQuota: quotaPeek,
+                standardRateRoute: `${cfg.publicUrl}/v1/x402/fx-quote`,
+              },
+              429,
+              {
+                "X-Self-Agent-Verified": "true",
+                "X-Self-Agent-Id": String(selfCheck.agentId),
+                "X-Self-Human-Quota-Remaining": "0",
+              }
+            );
+          }
+
           const amountUsd = Number(url.searchParams.get("amountUsd") || "100");
           const strict = url.searchParams.get("strict") === "1";
+
           return handlePaidX402({
             request,
             cfg,
+            usdtAmount: SELF_VERIFIED_X402_PRICING.usdtAtomic,
+            wbrlAmount: SELF_VERIFIED_X402_PRICING.wbrlAtomic,
             description:
-              "Live Celo Mainnet USDt <-> Ripio wBRL institutional FX corridor quote, depth-interpolated rate, Ripio PIX off-ramp link, and traditional wire savings breakdown.",
+              "Self-Verified Human-Backed Institutional BRL FX Corridor Quote (60% x402 fee discount, shared per-human ZK nullifier quota).",
+            extraResponseHeaders: {
+              "X-Self-Agent-Verified": "true",
+              "X-Self-Agent-Id": String(selfCheck.agentId),
+              "X-Self-Discount-Applied": `${SELF_VERIFIED_X402_PRICING.discountPct}%`,
+              "X-Self-Human-Quota-Remaining": String(quotaPeek.remaining),
+            },
             computePayload: async () => {
               const corridor = await fetchLiveCorridor(cfg);
               if (strict && corridor.source !== "live_textile_rfq") {
@@ -1630,11 +2167,23 @@ export function createWorker(deps = {}) {
               }
               return {
                 service: "upswing-brlrail-agent",
-                endpoint: "/v1/x402/fx-quote",
+                endpoint: "/v1/x402/verified-fx-quote",
+                tier: "SELF_HUMAN_VERIFIED_INSTITUTIONAL",
+                discountPct: SELF_VERIFIED_X402_PRICING.discountPct,
                 chainId: cfg.chainId,
                 attributionTag: cfg.attributionTag,
                 corridorSource: corridor.source,
                 asOf: corridor.asOf,
+                selfIdentity: {
+                  verified: true,
+                  agentId: selfCheck.agentId,
+                  agentAddress: selfCheck.agentAddress,
+                  nullifier: selfCheck.nullifier,
+                  agentCountForHuman: selfCheck.agentCountForHuman,
+                  proofExpiresAt: selfCheck.proofExpiresAt,
+                  proofProvider: selfCheck.proofProvider,
+                  judgeVerifyUrl: selfCheck.judgeVerifyUrl,
+                },
                 quote: computeRemittanceComparison(amountUsd, corridor),
                 textileContracts: {
                   limitOrderReactor: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR,
@@ -1644,6 +2193,113 @@ export function createWorker(deps = {}) {
                 generatedAt: new Date(nowFn()).toISOString(),
               };
             },
+            onSettled: async () => {
+              const consumed = selfAgentService.checkAndConsumeHumanQuota({
+                nullifier: selfCheck.nullifier,
+                agentId: selfCheck.agentId,
+                agentAddress: selfCheck.agentAddress,
+                dailyLimit: cfg.selfDailyQuotaPerHuman,
+                consume: true,
+              });
+              return {
+                bodyPatch: { humanQuota: consumed },
+                headers: { "X-Self-Human-Quota-Remaining": String(consumed.remaining) },
+              };
+            },
+          });
+        }
+
+        if (request.method === "GET" && (path === "/v1/x402/fx-quote" || path === "/api/v1/brl-signal")) {
+          const amountUsd = Number(url.searchParams.get("amountUsd") || "100");
+          const strict = url.searchParams.get("strict") === "1";
+
+          // Optional Self Agent ID upgrade: if valid x-self-agent-* headers are provided and within human quota,
+          // automatically apply the 60% verified-human x402 fee discount!
+          let selfCheck = null;
+          let discountApplied = false;
+          if (request.headers.get(SELF_HEADERS.SIGNATURE) && request.headers.get(SELF_HEADERS.TIMESTAMP)) {
+            selfCheck = await selfAgentService.verifySignedRequest({
+              request,
+              rawBody: "",
+              rpcUrl: cfg.celoRpcUrl,
+              registryAddress: cfg.selfAgentRegistry,
+              sybilLimit: cfg.selfSybilLimit,
+            });
+            if (selfCheck.valid) {
+              const quotaPeek = selfAgentService.checkAndConsumeHumanQuota({
+                nullifier: selfCheck.nullifier,
+                agentId: selfCheck.agentId,
+                agentAddress: selfCheck.agentAddress,
+                dailyLimit: cfg.selfDailyQuotaPerHuman,
+                consume: false,
+              });
+              discountApplied = quotaPeek.allowed;
+            }
+          }
+
+          return handlePaidX402({
+            request,
+            cfg,
+            usdtAmount: discountApplied ? SELF_VERIFIED_X402_PRICING.usdtAtomic : X402_ASSETS.USDT.amount,
+            wbrlAmount: discountApplied ? SELF_VERIFIED_X402_PRICING.wbrlAtomic : X402_ASSETS.WBRL.amount,
+            description:
+              "Live Celo Mainnet USDt <-> Ripio wBRL institutional FX corridor quote, depth-interpolated rate, Ripio PIX off-ramp link, and traditional wire savings breakdown.",
+            extraResponseHeaders: discountApplied
+              ? {
+                  "X-Self-Agent-Verified": "true",
+                  "X-Self-Agent-Id": String(selfCheck.agentId),
+                  "X-Self-Discount-Applied": `${SELF_VERIFIED_X402_PRICING.discountPct}%`,
+                }
+              : {},
+            computePayload: async () => {
+              const corridor = await fetchLiveCorridor(cfg);
+              if (strict && corridor.source !== "live_textile_rfq") {
+                throw new Error("Live Textile RFQ corridor unavailable in strict mode");
+              }
+              return {
+                service: "upswing-brlrail-agent",
+                endpoint: "/v1/x402/fx-quote",
+                tier: discountApplied ? "SELF_HUMAN_VERIFIED_DISCOUNT" : "STANDARD",
+                discountPct: discountApplied ? SELF_VERIFIED_X402_PRICING.discountPct : 0,
+                chainId: cfg.chainId,
+                attributionTag: cfg.attributionTag,
+                corridorSource: corridor.source,
+                asOf: corridor.asOf,
+                ...(discountApplied
+                  ? {
+                      selfIdentity: {
+                        verified: true,
+                        agentId: selfCheck.agentId,
+                        agentAddress: selfCheck.agentAddress,
+                        nullifier: selfCheck.nullifier,
+                        judgeVerifyUrl: selfCheck.judgeVerifyUrl,
+                      },
+                    }
+                  : {}),
+                quote: computeRemittanceComparison(amountUsd, corridor),
+                textileContracts: {
+                  limitOrderReactor: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR,
+                  vaultOrderExecutor: CONTRACTS.TEXTILE_VAULT_ORDER_EXECUTOR,
+                  feeController: CONTRACTS.TEXTILE_FEE_CONTROLLER,
+                },
+                generatedAt: new Date(nowFn()).toISOString(),
+              };
+            },
+            onSettled: discountApplied
+              ? async () => {
+                  const consumed = selfAgentService.checkAndConsumeHumanQuota({
+                    nullifier: selfCheck.nullifier,
+                    agentId: selfCheck.agentId,
+                    agentAddress: selfCheck.agentAddress,
+                    dailyLimit: cfg.selfDailyQuotaPerHuman,
+                    consume: true,
+                  });
+                  return {
+                    bodyPatch: { humanQuota: consumed },
+                    headers: { "X-Self-Human-Quota-Remaining": String(consumed.remaining) },
+                  };
+                }
+              : null,
           });
         }
 
@@ -1658,9 +2314,10 @@ export function createWorker(deps = {}) {
             maxSlippageBps: Number(url.searchParams.get("maxSlippageBps") || "75"),
             roundTrip: url.searchParams.get("roundTrip") === "true",
           };
-          if (request.method === "POST") {
+          const rawBody = request.method === "POST" ? await request.text() : "";
+          if (request.method === "POST" && rawBody) {
             try {
-              const body = await request.json();
+              const body = JSON.parse(rawBody);
               if (body && typeof body === "object") {
                 params = {
                   targetContract: body.target || body.targetContract || params.targetContract,
@@ -1671,8 +2328,19 @@ export function createWorker(deps = {}) {
                 };
               }
             } catch {
-              // ignore empty/non-JSON body and use query defaults
+              // ignore non-JSON body and use query defaults
             }
+          }
+
+          let selfCheck = null;
+          if (request.headers.get(SELF_HEADERS.SIGNATURE) && request.headers.get(SELF_HEADERS.TIMESTAMP)) {
+            selfCheck = await selfAgentService.verifySignedRequest({
+              request,
+              rawBody,
+              rpcUrl: cfg.celoRpcUrl,
+              registryAddress: cfg.selfAgentRegistry,
+              sybilLimit: cfg.selfSybilLimit,
+            });
           }
 
           return handlePaidX402({
@@ -1680,13 +2348,19 @@ export function createWorker(deps = {}) {
             cfg,
             description:
               "Zero-Ruin pre-trade corridor & contract allowlist safety verifier for Celo Mainnet autonomous agents (validates Textile/Altana/Permit2 allowlist, blocks 18-dec fee-adapter traps, enforces slippage & spend caps).",
+            extraResponseHeaders: selfCheck?.valid
+              ? {
+                  "X-Self-Agent-Verified": "true",
+                  "X-Self-Agent-Id": String(selfCheck.agentId),
+                }
+              : {},
             computePayload: async () => {
               const corridor = await fetchLiveCorridor(cfg);
               return {
                 service: "upswing-brlrail-agent",
                 endpoint: "/v1/x402/guard-check",
                 attributionTag: cfg.attributionTag,
-                guard: evaluateGuardCheck({ ...params, corridor }),
+                guard: evaluateGuardCheck({ ...params, corridor, selfAgentVerification: selfCheck }),
                 generatedAt: new Date(nowFn()).toISOString(),
               };
             },
@@ -1706,9 +2380,15 @@ export function createWorker(deps = {}) {
               "GET /health",
               "GET /agent.json",
               "GET /.well-known/agent-card.json",
+              "GET /self-agent",
+              "GET|POST /api/self-agent/verify",
+              "GET /agent-vault",
+              "POST /api/agent-vault/validate-tokens",
+              "POST /api/agent-vault/webhook",
               "GET /api/corridor/live",
               "GET /v1/x402/fx-quote",
-              "GET /v1/x402/guard-check",
+              "GET /v1/x402/verified-fx-quote",
+              "GET|POST /v1/x402/guard-check",
               "POST /mcp",
             ],
           },

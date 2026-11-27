@@ -12,11 +12,26 @@ import {
   CONTRACTS,
   DEFAULT_ATTRIBUTION_TAG,
   DEFAULT_PAY_TO,
+  SELF_CONTRACTS,
+  SELF_HEADERS,
+  SELF_SELECTORS,
   base64ToUtf8,
+  computeAgentVaultWebhookSignature,
   createWorker,
   evaluateGuardCheck,
   utf8ToBase64,
+  validateAgentVaultAction,
 } from "../worker/src/index.mjs";
+import {
+  addressToAgentKey,
+  canonicalizeSigningUrl,
+  computeSelfSigningMessage,
+  encodeUint256,
+  keccak256,
+  privateKeyToAddress,
+  signPersonalMessage,
+  verifyPersonalMessage,
+} from "../worker/src/self_crypto.mjs";
 import {
   appendAttributionTag,
   decodeAttributionSuffix,
@@ -26,6 +41,8 @@ import { runRegisterErc8004 } from "../scripts/register_erc8004.mjs";
 import { runTextileCorridor } from "../scripts/run_textile_corridor.mjs";
 import { runAltanaSpendGuard } from "../scripts/run_altana_spend_guard.mjs";
 import { runUsebuyIntel } from "../scripts/run_usebuy_intel.mjs";
+import { buildSelfAuthHeaders, runSelfAgentId } from "../scripts/run_self_agent_id.mjs";
+import { runAgentVault } from "../scripts/run_agent_vault.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
@@ -422,4 +439,444 @@ test("Repository brand hygiene check: zero forbidden brand strings and valid 512
   const height = pngHeader.readUInt32BE(20);
   assert.equal(width, 512);
   assert.equal(height, 512);
+});
+
+// ── Track 3 (Self Agent ID) & Track 4 (Agent Vault) Comprehensive Tests ─────
+
+function encodeAddress32(addr) {
+  return `0x${String(addr).toLowerCase().replace(/^0x/, "").padStart(64, "0")}`;
+}
+
+function encodeBool32(flag) {
+  return `0x${(flag ? "1" : "0").padStart(64, "0")}`;
+}
+
+function makeSelfRegistryMockFetch({ agentsByKey = {}, baseOpts = {} } = {}) {
+  const { fetchFn: baseFetch, calls } = makeMockFetch(baseOpts);
+  const agentsById = new Map();
+  const nullifierCounts = new Map();
+  for (const [k, info] of Object.entries(agentsByKey)) {
+    const idStr = String(info.agentId);
+    agentsById.set(idStr, { ...info, agentKey: k.toLowerCase() });
+    const nStr = String(info.nullifier || "0");
+    if (nStr !== "0") {
+      nullifierCounts.set(nStr, (nullifierCounts.get(nStr) || 0) + 1);
+    }
+  }
+
+  const fetchFn = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.includes("celo-rpc.publicnode.com") || url.includes("forno.celo.org")) {
+      const rpcBody = JSON.parse(init.body || "{}");
+      const data = String(rpcBody?.params?.[0]?.data || "").toLowerCase();
+      const selector = data.slice(0, 10);
+      const arg = `0x${data.slice(10)}`;
+      let result = `0x${"0".repeat(64)}`;
+
+      if (selector === SELF_SELECTORS.selfProofProvider) {
+        result = encodeAddress32(SELF_CONTRACTS.HUMAN_PROOF_PROVIDER);
+      } else if (selector === SELF_SELECTORS.isVerifiedAgent) {
+        const entry = agentsByKey[arg.toLowerCase()];
+        result = encodeBool32(Boolean(entry?.isVerified));
+      } else if (selector === SELF_SELECTORS.getAgentId) {
+        const entry = agentsByKey[arg.toLowerCase()];
+        result = `0x${encodeUint256(entry?.agentId ?? 0)}`;
+      } else if (selector === SELF_SELECTORS.hasHumanProof) {
+        const entry = agentsById.get(BigInt(arg).toString());
+        result = encodeBool32(Boolean(entry?.hasHumanProof ?? entry?.isVerified));
+      } else if (selector === SELF_SELECTORS.isProofFresh) {
+        const entry = agentsById.get(BigInt(arg).toString());
+        result = encodeBool32(Boolean(entry?.isProofFresh ?? true));
+      } else if (selector === SELF_SELECTORS.getHumanNullifier) {
+        const entry = agentsById.get(BigInt(arg).toString());
+        result = `0x${encodeUint256(entry?.nullifier ?? 0)}`;
+      } else if (selector === SELF_SELECTORS.getProofProvider) {
+        const entry = agentsById.get(BigInt(arg).toString());
+        result = encodeAddress32(entry?.proofProvider || SELF_CONTRACTS.HUMAN_PROOF_PROVIDER);
+      } else if (selector === SELF_SELECTORS.proofExpiresAt) {
+        const entry = agentsById.get(BigInt(arg).toString());
+        result = `0x${encodeUint256(entry?.proofExpiresAtUnix ?? 1900000000)}`;
+      } else if (selector === SELF_SELECTORS.getAgentCountForHuman) {
+        const nStr = BigInt(arg).toString();
+        result = `0x${encodeUint256(nullifierCounts.get(nStr) || 0)}`;
+      }
+
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: rpcBody.id ?? 1, result }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (url.includes("agent-api.self.xyz/api/agent/info/42220/")) {
+      const idStr = url.split("/").pop();
+      const entry = agentsById.get(idStr);
+      if (!entry) return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+      return new Response(
+        JSON.stringify({
+          agentId: Number(entry.agentId),
+          chainId: 42220,
+          agentKey: entry.agentKey,
+          isVerified: Boolean(entry.isVerified),
+          hasHumanProof: true,
+          isProofFresh: Boolean(entry.isProofFresh ?? true),
+          verificationStrength: 100,
+          strengthLabel: "passport",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    if (url.includes("api.agentvault.io/v1/recipes")) {
+      return new Response(JSON.stringify({ recipes: [{ domain: "github.com", status: "verified" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    return baseFetch(input, init);
+  };
+
+  return { fetchFn, calls };
+}
+
+test("Pure-ESM Keccak-256, secp256k1 EIP-191 ecrecover, and Self Agent ID signing scheme match spec", () => {
+  // Canonical Ethereum Keccak-256 empty string test vector
+  assert.equal(
+    keccak256(""),
+    "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+  );
+  // Canonical ERC-20 approve selector test vector
+  assert.equal(keccak256("approve(address,uint256)").slice(0, 10), "0x095ea7b3");
+  assert.equal(canonicalizeSigningUrl("https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/verified-fx-quote?amountUsd=100"), "/v1/x402/verified-fx-quote?amountUsd=100");
+
+  // Deterministic test private key (NOT a real wallet; RFC/unit test key 0x01..01)
+  const testPriv = "0x1111111111111111111111111111111111111111111111111111111111111111";
+  const expectedAddr = privateKeyToAddress(testPriv);
+  assert.match(expectedAddr, /^0x[0-9a-fA-F]{40}$/);
+
+  const ts = "1795750000000";
+  const msg = computeSelfSigningMessage(ts, "POST", "https://example.com/api/test?a=1", '{"x":1}');
+  const sig = signPersonalMessage(msg, testPriv);
+  const recovered = verifyPersonalMessage(msg, sig);
+  assert.equal(recovered, expectedAddr);
+
+  // Tampering raw body changes recovered address (cannot forge body!)
+  const tamperedMsg = computeSelfSigningMessage(ts, "POST", "https://example.com/api/test?a=1", '{"x":2}');
+  assert.notEqual(verifyPersonalMessage(tamperedMsg, sig), expectedAddr);
+});
+
+test("Track 3 Self Agent ID: unverified agent gets HTTP 403, verified agent gets 60% x402 discount & shared per-human nullifier quota", async () => {
+  // Two distinct test agent keys belonging to the SAME verified human (same nullifier!)
+  const privAgentA = "0x2222222222222222222222222222222222222222222222222222222222222222";
+  const privAgentB = "0x3333333333333333333333333333333333333333333333333333333333333333";
+  const privUnverified = "0x4444444444444444444444444444444444444444444444444444444444444444";
+  const privExpired = "0x5555555555555555555555555555555555555555555555555555555555555555";
+
+  const addrA = privateKeyToAddress(privAgentA);
+  const addrB = privateKeyToAddress(privAgentB);
+  const addrExpired = privateKeyToAddress(privExpired);
+  const SHARED_HUMAN_NULLIFIER = "98765432101234567890";
+
+  const { fetchFn } = makeSelfRegistryMockFetch({
+    agentsByKey: {
+      [addressToAgentKey(addrA)]: {
+        agentId: 77,
+        isVerified: true,
+        isProofFresh: true,
+        nullifier: SHARED_HUMAN_NULLIFIER,
+      },
+      [addressToAgentKey(addrB)]: {
+        agentId: 78,
+        isVerified: true,
+        isProofFresh: true,
+        nullifier: SHARED_HUMAN_NULLIFIER,
+      },
+      [addressToAgentKey(addrExpired)]: {
+        agentId: 79,
+        isVerified: true,
+        isProofFresh: false,
+        nullifier: "111222333",
+      },
+    },
+  });
+
+  const fixedNow = 1795750000000;
+  const worker = createWorker({ fetchFn, now: () => fixedNow });
+  const env = { X402_API_KEY: "x402_test_mock_key", SELF_DAILY_QUOTA_PER_HUMAN: "2" };
+  const targetUrl = "https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/verified-fx-quote?amountUsd=100";
+
+  // 1. Unsigned request -> HTTP 403
+  const rUnsigned = await worker.fetch(new Request(targetUrl), env);
+  assert.equal(rUnsigned.status, 403);
+  assert.equal(rUnsigned.headers.get("X-Self-Agent-Verified"), "false");
+
+  // 2. Signed by unverified wallet -> HTTP 403
+  const unverifiedHeaders = buildSelfAuthHeaders({
+    privateKey: privUnverified,
+    method: "GET",
+    url: targetUrl,
+    timestamp: String(fixedNow),
+  });
+  const rUnverified = await worker.fetch(new Request(targetUrl, { headers: unverifiedHeaders }), env);
+  assert.equal(rUnverified.status, 403);
+  const bUnverified = await rUnverified.json();
+  assert.equal(bUnverified.error, "self_agent_not_verified_onchain");
+
+  // 3. Signed by agent with expired proof -> HTTP 403
+  const expiredHeaders = buildSelfAuthHeaders({
+    privateKey: privExpired,
+    method: "GET",
+    url: targetUrl,
+    timestamp: String(fixedNow),
+  });
+  const rExpired = await worker.fetch(new Request(targetUrl, { headers: expiredHeaders }), env);
+  assert.equal(rExpired.status, 403);
+  const bExpired = await rExpired.json();
+  assert.equal(bExpired.error, "self_agent_proof_expired");
+
+  // 4. Signed by verified Agent A (no payment yet) -> HTTP 402 with 60% discounted pricing ($0.002 USDt / 0.012 wBRL)!
+  const headersA1 = buildSelfAuthHeaders({
+    privateKey: privAgentA,
+    method: "GET",
+    url: targetUrl,
+    timestamp: String(fixedNow + 1),
+  });
+  const r402 = await worker.fetch(new Request(targetUrl, { headers: headersA1 }), env);
+  assert.equal(r402.status, 402);
+  assert.equal(r402.headers.get("X-Self-Agent-Verified"), "true");
+  assert.equal(r402.headers.get("X-Self-Discount-Applied"), "60%");
+  const challenge = await r402.json();
+  const usdtReq = challenge.accepts.find((a) => a.asset.toLowerCase() === CONTRACTS.USDT.toLowerCase());
+  const wbrlReq = challenge.accepts.find((a) => a.asset.toLowerCase() === CONTRACTS.WBRL.toLowerCase());
+  assert.equal(usdtReq.amount, "2000", "Verified Self Agent ID must get $0.002 USDt (60% off)");
+  assert.equal(wbrlReq.amount, "12000000000000000", "Verified Self Agent ID must get 0.012 wBRL (60% off)");
+
+  // 5. Replay protection: reusing exact same headersA1 MUST fail with HTTP 403!
+  const rReplay = await worker.fetch(new Request(targetUrl, { headers: headersA1 }), env);
+  assert.equal(rReplay.status, 403);
+  const bReplay = await rReplay.json();
+  assert.equal(bReplay.error, "self_agent_signature_replayed");
+
+  // 6. Settled payment from Agent A (quota 1/2 used) + Agent B (quota 2/2 used) -> BOTH succeed!
+  const fakePayment = utf8ToBase64(
+    JSON.stringify({ x402Version: 2, accepted: { asset: CONTRACTS.USDT, network: "eip155:42220" }, payload: { signature: "0x1234" } })
+  );
+  const headersA2 = buildSelfAuthHeaders({
+    privateKey: privAgentA,
+    method: "GET",
+    url: targetUrl,
+    timestamp: String(fixedNow + 2),
+  });
+  const rPaidA = await worker.fetch(
+    new Request(targetUrl, { headers: { ...headersA2, "PAYMENT-SIGNATURE": fakePayment } }),
+    env
+  );
+  assert.equal(rPaidA.status, 200);
+  const dPaidA = await rPaidA.json();
+  assert.equal(dPaidA.tier, "SELF_HUMAN_VERIFIED_INSTITUTIONAL");
+  assert.equal(dPaidA.selfIdentity.agentId, "77");
+  assert.equal(dPaidA.humanQuota.used, 1);
+  assert.equal(dPaidA.humanQuota.remaining, 1);
+
+  const headersB1 = buildSelfAuthHeaders({
+    privateKey: privAgentB,
+    method: "GET",
+    url: targetUrl,
+    timestamp: String(fixedNow + 3),
+  });
+  const rPaidB = await worker.fetch(
+    new Request(targetUrl, { headers: { ...headersB1, "PAYMENT-SIGNATURE": fakePayment } }),
+    env
+  );
+  assert.equal(rPaidB.status, 200);
+  const dPaidB = await rPaidB.json();
+  assert.equal(dPaidB.selfIdentity.agentId, "78");
+  assert.equal(dPaidB.humanQuota.used, 2, "Agent B shares same human nullifier bucket with Agent A!");
+  assert.equal(dPaidB.humanQuota.remaining, 0);
+  assert.equal(dPaidB.humanQuota.agentsSeenToday.length, 2);
+
+  // 7. 3rd call from Agent B (or Agent A) exceeds shared per-human nullifier quota -> HTTP 429!
+  const headersB2 = buildSelfAuthHeaders({
+    privateKey: privAgentB,
+    method: "GET",
+    url: targetUrl,
+    timestamp: String(fixedNow + 4),
+  });
+  const rQuota429 = await worker.fetch(new Request(targetUrl, { headers: headersB2 }), env);
+  assert.equal(rQuota429.status, 429);
+  const dQuota429 = await rQuota429.json();
+  assert.equal(dQuota429.error, "human_nullifier_quota_exceeded");
+  assert.equal(dQuota429.humanQuota.nullifier, SHARED_HUMAN_NULLIFIER);
+
+  // 8. GET /self-agent status endpoint reports verified_onchain for Agent A and pending_passport_scan for unverified own wallet
+  const rStatusVerified = await worker.fetch(
+    new Request(`https://upswing-brlrail.upswing-labs.workers.dev/self-agent?address=${addrA}`)
+  );
+  assert.equal(rStatusVerified.status, 200);
+  const dStatusV = await rStatusVerified.json();
+  assert.equal(dStatusV.verificationState, "verified_onchain");
+  assert.equal(dStatusV.verifiedOnChain, true);
+  assert.equal(dStatusV.onChain.agentId, "77");
+
+  const rStatusOwn = await worker.fetch(new Request("https://upswing-brlrail.upswing-labs.workers.dev/self-agent"));
+  assert.equal(rStatusOwn.status, 200);
+  const dStatusOwn = await rStatusOwn.json();
+  assert.equal(dStatusOwn.verificationState, "pending_passport_scan");
+  assert.equal(dStatusOwn.verifiedOnChain, false);
+});
+
+test("Track 4 Agent Vault: mock-token guardrail blocks raw credentials/PANs & over-cap spends, and verifies X-AgentPay-Signature webhooks", async () => {
+  const { fetchFn } = makeSelfRegistryMockFetch();
+  const fixedNow = 1795750000000;
+  const worker = createWorker({ fetchFn, now: () => fixedNow });
+  const webhookSecret = "whsec_test_upswing_secret_2026";
+  const env = { AGENT_VAULT_WEBHOOK_SECRET: webhookSecret };
+
+  // 1. GET /agent-vault returns official endpoints & zero-credential manifest
+  const rStatus = await worker.fetch(new Request("https://upswing-brlrail.upswing-labs.workers.dev/agent-vault"), env);
+  assert.equal(rStatus.status, 200);
+  const dStatus = await rStatus.json();
+  assert.equal(dStatus.officialEndpoints.mcpServer, "https://mcp.agentvault.io/mcp");
+  assert.equal(dStatus.integrationStatus.zeroCredentialExposureEnforced, true);
+  assert.equal(dStatus.integrationStatus.webhookSecretConfigured, true);
+
+  // 2. POST /api/agent-vault/validate-tokens ALLOWS valid av_login_* mock tokens on URL-locked host
+  const rAllowLogin = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/validate-tokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "fill_login",
+        targetUrl: "https://github.com/login",
+        allowedHosts: ["github.com"],
+        fields: [
+          { selector: "#login_field", value: "av_login_github_email_u7x2k" },
+          { selector: "#password", value: "av_login_github_password_u7x2k", sensitive: true },
+        ],
+      }),
+    })
+  );
+  assert.equal(rAllowLogin.status, 200);
+  const dAllowLogin = await rAllowLogin.json();
+  assert.equal(dAllowLogin.verdict, "ALLOW");
+  assert.equal(dAllowLogin.zeroCredentialExposure, true);
+
+  // 3. BLOCKS raw plaintext password (403)
+  const rBlockPwd = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/validate-tokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "fill_login",
+        targetUrl: "https://github.com/login",
+        allowedHosts: ["github.com"],
+        fields: [{ selector: "#password", value: "PlaintextPassword123!" }],
+      }),
+    })
+  );
+  assert.equal(rBlockPwd.status, 403);
+  const dBlockPwd = await rBlockPwd.json();
+  assert.equal(dBlockPwd.code, "raw_credential_blocked");
+
+  // 4. BLOCKS raw Luhn-valid test card PAN & unauthorized URL
+  const panBlock = validateAgentVaultAction({
+    action: "fill_checkout",
+    targetUrl: "https://evil-phish.example/checkout",
+    allowedHosts: ["github.com"],
+    fields: [{ selector: "#card", value: "4242424242424242" }],
+  });
+  assert.equal(panBlock.verdict, "BLOCK");
+  assert.ok(panBlock.violations.includes("RAW_CARD_PAN_DETECTED"));
+  assert.ok(panBlock.violations.includes("URL_LOCK_DESTINATION_UNAUTHORIZED"));
+
+  // 5. pay_request enforces Agent Card spending limit rule (`limit_reached`!)
+  const overCap = validateAgentVaultAction({
+    action: "pay_request",
+    card: "av_wallet_u7x2k",
+    targetUrl: "https://gateway.usebuy.ai/v1/social/x/posts/search",
+    maxAmount: "0.05",
+    spendRules: { perTxLimitUsd: 0.01, dailyLimitUsd: 0.02, spentTodayUsd: 0 },
+  });
+  assert.equal(overCap.verdict, "BLOCK");
+  assert.equal(overCap.code, "limit_reached");
+
+  // 6. POST /api/agent-vault/webhook verifies HMAC-SHA256 X-AgentPay-Signature, deduplicates retries, rejects tampered sig
+  const webhookPayload = JSON.stringify({
+    id: "evt_limit_001",
+    type: "limit_threshold",
+    created_at: fixedNow,
+    agent_card_id: "card_brlrail_01",
+    data: { agentCardName: "Upswing BRL-Rail", host: "gateway.usebuy.ai", window: "daily" },
+  });
+  const tsSec = String(Math.floor(fixedNow / 1000));
+  const validSig = await computeAgentVaultWebhookSignature(webhookPayload, tsSec, webhookSecret);
+
+  const rBadSig = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-AgentPay-Signature": `t=${tsSec},v1=deadbeef` },
+      body: webhookPayload,
+    }),
+    env
+  );
+  assert.equal(rBadSig.status, 401);
+
+  const rGoodWh = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-AgentPay-Signature": `t=${tsSec},v1=${validSig}` },
+      body: webhookPayload,
+    }),
+    env
+  );
+  assert.equal(rGoodWh.status, 200);
+  const dGoodWh = await rGoodWh.json();
+  assert.equal(dGoodWh.received, true);
+  assert.equal(dGoodWh.duplicate, false);
+  assert.equal(dGoodWh.event.type, "limit_threshold");
+
+  // Retry with same event id deduplicates cleanly
+  const rDupWh = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-AgentPay-Signature": `t=${tsSec},v1=${validSig}` },
+      body: webhookPayload,
+    }),
+    env
+  );
+  assert.equal(rDupWh.status, 200);
+  assert.equal((await rDupWh.json()).duplicate, true);
+});
+
+test("Track 3 & Track 4 CLI scripts run cleanly in DRY_RUN / mocked mode with zero private keys", async () => {
+  const origFetch = globalThis.fetch;
+  const { fetchFn } = makeSelfRegistryMockFetch({
+    agentsByKey: {
+      [addressToAgentKey(DEFAULT_PAY_TO)]: {
+        agentId: 0,
+        isVerified: false,
+      },
+    },
+  });
+  globalThis.fetch = fetchFn;
+  try {
+    const selfStatus = await runSelfAgentId(["--mode", "status"]);
+    assert.equal(selfStatus.mode, "STATUS_CHECK");
+    assert.equal(selfStatus.registry, SELF_CONTRACTS.REGISTRY);
+    assert.equal(selfStatus.verifiedOnChain, false);
+
+    const selfRegDry = await runSelfAgentId(["--mode", "register"]);
+    assert.equal(selfRegDry.mode, "DRY_RUN");
+    assert.equal(selfRegDry.network, "mainnet");
+
+    const vaultDry = await runAgentVault([]);
+    assert.equal(vaultDry.mode, "DRY_RUN");
+    assert.equal(vaultDry.cardSpendRequiredUsd, 0);
+    assert.equal(vaultDry.guardrailSelfChecks.mockTokenLoginAllowed, true);
+    assert.equal(vaultDry.guardrailSelfChecks.rawPasswordLeakBlocked, true);
+    assert.equal(vaultDry.guardrailSelfChecks.x402WithinCapAllowed, true);
+    assert.equal(vaultDry.guardrailSelfChecks.x402OverCapBlockedWithLimitReached, true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

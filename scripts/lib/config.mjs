@@ -20,6 +20,10 @@ export const APP_CODE = "upswing_brlrail";
 export const ATTRIBUTION_CODES = Object.freeze([APP_CODE, ATTRIBUTION_TAG]);
 export const TEXTILE_API_BASE = (process.env.TEXTILE_API_BASE || "https://api.textilecredit.com").replace(/\/+$/, "");
 export const USEBUY_GATEWAY = (process.env.USEBUY_GATEWAY || "https://gateway.usebuy.ai").replace(/\/+$/, "");
+export const SELF_AGENT_API_BASE = (process.env.SELF_AGENT_API_BASE || "https://agent-api.self.xyz").replace(/\/+$/, "");
+export const AGENT_VAULT_API_URL = (process.env.SELF_AGENT_PAY_API_URL || "https://api.agentvault.io").replace(/\/+$/, "");
+export const AGENT_VAULT_MCP_URL = process.env.AGENT_VAULT_MCP_URL || "https://mcp.agentvault.io/mcp";
+export const AGENT_VAULT_PROXY_URL = process.env.SELF_AGENT_PAY_PROXY_URL || "wss://proxy.agentvault.io/v1";
 
 export const CONTRACTS = Object.freeze({
   USDT: "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
@@ -29,6 +33,11 @@ export const CONTRACTS = Object.freeze({
   CELO: "0x471EcE3750Da237f93B8E339c536989b8978a438",
   ERC8004_IDENTITY: "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
   ERC8004_REPUTATION: "0x8004BAa17C55a88189AE136b182e5fdA19dE9b63",
+  SELF_AGENT_REGISTRY: "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+  SELF_HUMAN_PROOF_PROVIDER: "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+  SELF_REPUTATION_REGISTRY: "0x69Da18CF4Ac27121FD99cEB06e38c3DC78F363f4",
+  SELF_VALIDATION_REGISTRY: "0x71a025e0e338EAbcB45154F8b8CA50b41e7A0577",
+  CELO_AGENT_VISA: "0xCa97f7586CF9De62B8ca516d7Ee25f6AEae5e109",
   TEXTILE_LIMIT_ORDER_REACTOR: "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3",
   TEXTILE_VAULT_ORDER_EXECUTOR: "0x01b006d5c687bde182aa36F542f1f014144742e2",
   TEXTILE_FEE_CONTROLLER: "0x356f4FBe18893997D2F893AE8860eD6060b4521d",

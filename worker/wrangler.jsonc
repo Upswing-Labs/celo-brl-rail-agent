@@ -1,7 +1,7 @@
 {
-  // Upswing BRL-Rail Agent — Celo Mainnet (chainId 42220) USDt <-> Ripio wBRL Corridor & x402 Edge Worker
+  // Upswing BRL-Rail Agent — Celo Mainnet (chainId 42220) USDt <-> Ripio wBRL Corridor, x402, Self Agent ID & Agent Vault Edge Worker
   // Built by Upswing Labs for Loops House — Agents Open for Business ($0/mo Cloudflare Workers Free Tier)
-  // ZERO private keys on edge! Only optional X402_API_KEY secret via `npx wrangler secret put X402_API_KEY`.
+  // ZERO private keys on edge! Secrets via `npx wrangler secret put`: X402_API_KEY, optional AGENT_VAULT_WEBHOOK_SECRET.
   "name": "upswing-brlrail",
   "main": "src/index.mjs",
   "compatibility_date": "2026-11-26",
@@ -18,11 +18,20 @@
   },
   "vars": {
     "CHAIN_ID": "42220",
+    "CELO_RPC_URL": "https://celo-rpc.publicnode.com",
     "PAY_TO_ADDRESS": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
     "ATTRIBUTION_TAG": "celo_3eb0fab28eb0",
     "ERC8004_IDENTITY_REGISTRY": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
     "ERC8004_REPUTATION_REGISTRY": "0x8004BAa17C55a88189AE136b182e5fdA19dE9b63",
-    "ERC8004_AGENT_ID": "0",
+    "ERC8004_AGENT_ID": "10154",
+    "SELF_AGENT_REGISTRY": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+    "SELF_HUMAN_PROOF_PROVIDER": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+    "SELF_AGENT_ID": "0",
+    "SELF_SYBIL_LIMIT": "0",
+    "SELF_DAILY_QUOTA_PER_HUMAN": "3",
+    "AGENT_VAULT_API_URL": "https://api.agentvault.io",
+    "AGENT_VAULT_MCP_URL": "https://mcp.agentvault.io/mcp",
+    "AGENT_VAULT_TARGET_SITE": "https://github.com/login",
     "X402_FACILITATOR_URL": "https://api.x402.celo.org",
     "TEXTILE_API_BASE": "https://api.textilecredit.com",
     "PUBLIC_BASE_URL": "https://upswing-brlrail.upswing-labs.workers.dev",

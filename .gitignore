@@ -7,3 +7,6 @@ node_modules/
 dist/
 state/
 evidence/*_dryrun.json
+
+# Internal owner checklist
+TRACKS_3_4_OWNER_STEPS.md

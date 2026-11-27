@@ -13,11 +13,19 @@
   "erc8021_attribution_tag": "celo_3eb0fab28eb0",
   "target_tracks": [
     "Stablecoin Corridors (Textile FX)",
-    "Altana Smart Agentic Wallets"
+    "Altana Smart Agentic Wallets",
+    "Verified Agent Payments (Self Agent ID)",
+    "Online & Onchain Checkout (Agent Vault)"
   ],
   "enrolled_utc": "2026-11-26T20:23:00Z",
   "erc8004_agent_id": "10154",
   "erc8004_tx_hash": "0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1",
   "scan8004_url": "https://8004scan.io/agents/celo/10154",
-  "celoscan_url": "https://celoscan.io/tx/0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1"
+  "celoscan_url": "https://celoscan.io/tx/0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1",
+  "self_agent_registry": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+  "self_human_proof_provider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+  "self_agent_id": "pending_owner_passport_scan",
+  "agent_vault_mcp_url": "https://mcp.agentvault.io/mcp",
+  "agent_vault_api_url": "https://api.agentvault.io",
+  "agent_vault_target_website": "https://github.com/login"
 }
