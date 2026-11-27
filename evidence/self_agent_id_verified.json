@@ -1,0 +1,72 @@
+{
+  "mode": "FINALIZED_AND_DEPLOYED",
+  "track": "Track 3 — Verified Agent Payments (Self Agent ID)",
+  "chainId": 42220,
+  "rpcUrl": "https://celo-rpc.publicnode.com",
+  "registry": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+  "humanProofProvider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+  "agentId": "231",
+  "agentAddress": "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+  "ownerAddress": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+  "judgeVerifyUrl": "https://agent-api.self.xyz/api/agent/info/42220/231",
+  "apiVerified": true,
+  "onChainVerified": true,
+  "onChain": {
+    "agentKey": "0x000000000000000000000000b2861b3c39b36174956415ff12c0419cc072d0a0",
+    "registryAddress": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
+    "owner": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+    "isVerified": true,
+    "agentId": "231",
+    "keyMatchesAgentId": true,
+    "hasHumanProof": true,
+    "isProofFresh": true,
+    "nullifier": "16832540169704407670916598433123492475089331874431599541210324827239590562996",
+    "agentCountForHuman": "1",
+    "proofProvider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+    "expectedSelfProvider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+    "providerMatchesSelf": true,
+    "proofExpiresAtUnix": 1827343254,
+    "proofExpiresAt": "2027-11-27T19:20:54.000Z",
+    "judgeVerifyUrl": "https://agent-api.self.xyz/api/agent/info/42220/231"
+  },
+  "selfApiInfo": {
+    "agentId": 231,
+    "chainId": 42220,
+    "agentKey": "0x000000000000000000000000b2861b3c39b36174956415ff12c0419cc072d0a0",
+    "agentAddress": "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+    "isVerified": true,
+    "hasHumanProof": true,
+    "isProofFresh": true,
+    "proofExpiresAt": "2027-11-27T19:20:54.000Z",
+    "proofProvider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+    "registeredAtBlock": 83906496,
+    "verificationStrength": 100,
+    "strengthLabel": "passport",
+    "credentials": {
+      "nationality": null,
+      "olderThan": 18,
+      "ofac": [
+        true,
+        true,
+        true
+      ]
+    },
+    "network": "mainnet"
+  },
+  "filesUpdated": [
+    "worker/wrangler.jsonc",
+    "enrollment_config.json"
+  ],
+  "testsPassed": true,
+  "deployment": {
+    "workerName": "upswing-brlrail",
+    "workerUrl": "https://upswing-brlrail.upswing-labs.workers.dev",
+    "tokenSource": "survivor.env",
+    "verifiedEndpoint": "https://upswing-brlrail.upswing-labs.workers.dev/self-agent",
+    "verifiedOnChain": true,
+    "verificationState": "verified_onchain",
+    "attemptsUsed": 1,
+    "deployedAt": "2026-11-27T19:22:15.076Z"
+  },
+  "timestamp": "2026-11-27T19:21:32.432Z"
+}

@@ -43,6 +43,8 @@ import { runAltanaSpendGuard } from "../scripts/run_altana_spend_guard.mjs";
 import { runUsebuyIntel } from "../scripts/run_usebuy_intel.mjs";
 import { buildSelfAuthHeaders, runSelfAgentId } from "../scripts/run_self_agent_id.mjs";
 import { runAgentVault } from "../scripts/run_agent_vault.mjs";
+import { patchWranglerJsonc, runFinalizeSelfAgent } from "../scripts/finalize_self_agent.mjs";
+import { runFinalizeAgentVault } from "../scripts/finalize_agent_vault.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
@@ -499,6 +501,9 @@ function makeSelfRegistryMockFetch({ agentsByKey = {}, baseOpts = {} } = {}) {
       } else if (selector === SELF_SELECTORS.getAgentCountForHuman) {
         const nStr = BigInt(arg).toString();
         result = `0x${encodeUint256(nullifierCounts.get(nStr) || 0)}`;
+      } else if (selector === SELF_SELECTORS.ownerOf) {
+        const entry = agentsById.get(BigInt(arg).toString());
+        result = encodeAddress32(entry?.owner || DEFAULT_PAY_TO);
       }
 
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: rpcBody.id ?? 1, result }), {
@@ -516,11 +521,14 @@ function makeSelfRegistryMockFetch({ agentsByKey = {}, baseOpts = {} } = {}) {
           agentId: Number(entry.agentId),
           chainId: 42220,
           agentKey: entry.agentKey,
+          agentAddress: entry.agentAddress || `0x${entry.agentKey.slice(-40)}`,
           isVerified: Boolean(entry.isVerified),
           hasHumanProof: true,
           isProofFresh: Boolean(entry.isProofFresh ?? true),
+          proofProvider: entry.proofProvider || SELF_CONTRACTS.HUMAN_PROOF_PROVIDER,
           verificationStrength: 100,
           strengthLabel: "passport",
+          network: "mainnet",
         }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
@@ -878,5 +886,176 @@ test("Track 3 & Track 4 CLI scripts run cleanly in DRY_RUN / mocked mode with ze
     assert.equal(vaultDry.guardrailSelfChecks.x402OverCapBlockedWithLimitReached, true);
   } finally {
     globalThis.fetch = origFetch;
+  }
+});
+
+test("Track 3 & Track 4 1-click finalizers: linked Self Agent ID verification/config update/deploy & Agent Vault dry-run/live with zero secret leaks", async () => {
+  const privLinkedAgent = "0x6666666666666666666666666666666666666666666666666666666666666666";
+  const linkedAgentAddr = privateKeyToAddress(privLinkedAgent);
+
+  const { fetchFn: baseSelfFetch } = makeSelfRegistryMockFetch({
+    agentsByKey: {
+      [addressToAgentKey(linkedAgentAddr)]: {
+        agentId: 108,
+        agentAddress: linkedAgentAddr,
+        owner: DEFAULT_PAY_TO,
+        isVerified: true,
+        isProofFresh: true,
+        nullifier: "555666777888",
+      },
+    },
+  });
+
+  // 1. Worker GET /self-agent verifies linked agent directly on-chain when SELF_AGENT_ID is configured
+  const workerLinked = createWorker({ fetchFn: baseSelfFetch });
+  const rLinkedStatus = await workerLinked.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/self-agent"),
+    { SELF_AGENT_ID: "108", SELF_AGENT_ADDRESS: linkedAgentAddr }
+  );
+  assert.equal(rLinkedStatus.status, 200);
+  const dLinked = await rLinkedStatus.json();
+  assert.equal(dLinked.verifiedOnChain, true);
+  assert.equal(dLinked.verificationState, "verified_onchain");
+  assert.equal(dLinked.onChain.agentId, "108");
+
+  // Even when only SELF_AGENT_ID is set (without SELF_AGENT_ADDRESS), linked agent still verifies on-chain!
+  const rLinkedIdOnly = await workerLinked.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/self-agent"),
+    { SELF_AGENT_ID: "108" }
+  );
+  assert.equal(rLinkedIdOnly.status, 200);
+  const dLinkedIdOnly = await rLinkedIdOnly.json();
+  assert.equal(dLinkedIdOnly.verifiedOnChain, true);
+  assert.equal(dLinkedIdOnly.verificationState, "verified_onchain");
+
+  // 2. Patch JSONC helper preserves comments and updates SELF_AGENT_ID & SELF_AGENT_ADDRESS
+  const origWrangler = fs.readFileSync(path.join(PROJECT_ROOT, "worker", "wrangler.jsonc"), "utf8");
+  const patchedWrangler = patchWranglerJsonc(origWrangler, { agentId: "108", agentAddress: linkedAgentAddr });
+  assert.match(patchedWrangler, /\/\/ Upswing BRL-Rail Agent/);
+  assert.match(patchedWrangler, /"SELF_AGENT_ID": "108"/);
+  assert.match(patchedWrangler, new RegExp(`"SELF_AGENT_ADDRESS": "${linkedAgentAddr}"`));
+
+  // 3. Test both finalizers inside an isolated temporary sandbox (never touches repo configs!)
+  const sandboxParent = path.join(PROJECT_ROOT, "state");
+  fs.mkdirSync(sandboxParent, { recursive: true });
+  const sandboxDir = fs.mkdtempSync(path.join(sandboxParent, "finalizer-test-"));
+  try {
+    fs.mkdirSync(path.join(sandboxDir, "worker"), { recursive: true });
+    fs.writeFileSync(path.join(sandboxDir, "worker", "wrangler.jsonc"), origWrangler, "utf8");
+    fs.copyFileSync(
+      path.join(PROJECT_ROOT, "enrollment_config.json"),
+      path.join(sandboxDir, "enrollment_config.json")
+    );
+    const fakeCfToken = "cf_unit_test_secret_token_never_leak_999";
+    const fakeAvKey = "av_unit_test_secret_key_never_leak_888";
+    const fakeWhSecret = "whsec_unit_test_secret_never_leak_777";
+    const tempEnvFile = path.join(sandboxDir, "test_survivor.env");
+    fs.writeFileSync(
+      tempEnvFile,
+      `CLOUDFLARE_API_TOKEN=${fakeCfToken}\nAGENT_VAULT_API_KEY=${fakeAvKey}\nAGENT_VAULT_WEBHOOK_SECRET=${fakeWhSecret}\n`,
+      "utf8"
+    );
+
+    const liveWorker = createWorker({ fetchFn: baseSelfFetch });
+    let deployCalledWithToken = false;
+
+    const combinedFetch = async (input, init = {}) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.startsWith("https://upswing-brlrail.upswing-labs.workers.dev/")) {
+        return liveWorker.fetch(new Request(url, init), {
+          SELF_AGENT_ID: "108",
+          SELF_AGENT_ADDRESS: linkedAgentAddr,
+          AGENT_VAULT_WEBHOOK_SECRET: fakeWhSecret,
+        });
+      }
+      if (url.includes("api.agentvault.io/v1/tokens")) {
+        assert.equal(init.headers?.Authorization, `Bearer ${fakeAvKey}`);
+        return new Response(
+          JSON.stringify({
+            logins: [
+              {
+                label: "github",
+                email: "av_login_github_email_live99",
+                password: "av_login_github_password_live99",
+              },
+            ],
+            cards: [],
+            wallets: [{ card: "av_wallet_live99", network: "celo", tokens: ["USDt", "USDC"] }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return baseSelfFetch(input, init);
+    };
+
+    // 3a. finalize_self_agent.mjs --agent-id 108 --dry-run
+    const selfDry = await runFinalizeSelfAgent(["--agent-id", "108", "--dry-run"], {
+      projectRoot: sandboxDir,
+      fetchFn: combinedFetch,
+      envFile: tempEnvFile,
+      env: {},
+    });
+    assert.equal(selfDry.mode, "DRY_RUN");
+    assert.equal(selfDry.verificationProbe.fullyVerified, true);
+    assert.equal(selfDry.preflightChecks.cloudflareApiTokenConfigured, true);
+    assert.equal(JSON.stringify(selfDry).includes(fakeCfToken), false);
+
+    // 3b. finalize_self_agent.mjs --agent-id 108 --deploy
+    const selfFinal = await runFinalizeSelfAgent(["--agent-id", "108", "--deploy", "--skip-tests"], {
+      projectRoot: sandboxDir,
+      fetchFn: combinedFetch,
+      envFile: tempEnvFile,
+      env: {},
+      pollDelayMs: 0,
+      execFn: (cmd, args, opts) => {
+        if (cmd === "npx" && args.includes("deploy")) {
+          deployCalledWithToken = opts.env?.CLOUDFLARE_API_TOKEN === fakeCfToken;
+          return { status: 0, stdout: "Deployed upswing-brlrail", stderr: "" };
+        }
+        return { status: 0, stdout: "ok", stderr: "" };
+      },
+    });
+    assert.equal(selfFinal.mode, "FINALIZED_AND_DEPLOYED");
+    assert.equal(selfFinal.onChainVerified, true);
+    assert.equal(selfFinal.apiVerified, true);
+    assert.equal(deployCalledWithToken, true);
+    assert.equal(selfFinal.deployment.verifiedOnChain, true);
+
+    const updatedWrangler = fs.readFileSync(path.join(sandboxDir, "worker", "wrangler.jsonc"), "utf8");
+    assert.match(updatedWrangler, /"SELF_AGENT_ID": "108"/);
+    const updatedEnroll = JSON.parse(fs.readFileSync(path.join(sandboxDir, "enrollment_config.json"), "utf8"));
+    assert.equal(updatedEnroll.self_agent_id, "108");
+    const selfProofRaw = fs.readFileSync(path.join(sandboxDir, "evidence", "self_agent_id_verified.json"), "utf8");
+    assert.equal(selfProofRaw.includes(fakeCfToken), false);
+
+    // 3c. finalize_agent_vault.mjs --demo-site https://github.com/login --dry-run
+    const vaultDry = await runFinalizeAgentVault(
+      ["--demo-site", "https://github.com/login", "--webhook-secret-env", "--dry-run"],
+      { projectRoot: sandboxDir, fetchFn: combinedFetch, envFile: tempEnvFile, env: {} }
+    );
+    assert.equal(vaultDry.mode, "DRY_RUN");
+    assert.equal(vaultDry.allPassed, true);
+    assert.equal(vaultDry.liveWorkerGuardrailSuite.checks.x402OverCapBlockedWithLimitReached, true);
+    assert.equal(vaultDry.localSignedWebhookSuite.allPassed, true);
+    assert.equal(JSON.stringify(vaultDry).includes(fakeAvKey), false);
+    assert.equal(JSON.stringify(vaultDry).includes(fakeWhSecret), false);
+
+    // 3d. finalize_agent_vault.mjs --demo-site https://github.com/login --webhook-secret-env --live
+    const vaultLive = await runFinalizeAgentVault(
+      ["--demo-site", "https://github.com/login", "--webhook-secret-env", "--live"],
+      { projectRoot: sandboxDir, fetchFn: combinedFetch, envFile: tempEnvFile, env: {} }
+    );
+    assert.equal(vaultLive.mode, "LIVE_VERIFIED");
+    assert.equal(vaultLive.zeroCredentialAudit.zeroRawLeaksConfirmed, true);
+    assert.equal(vaultLive.agentVaultApi.usedRealLoginTokens, true);
+    assert.equal(vaultLive.agentVaultApi.usedRealWalletToken, true);
+    assert.equal(vaultLive.liveWorkerGuardrailSuite.checks.x402OverCapBlockedWithLimitReached, true);
+    assert.equal(vaultLive.liveWebhookProbe.passed, true);
+
+    const vaultProofRaw = fs.readFileSync(path.join(sandboxDir, "evidence", "agent_vault_verified.json"), "utf8");
+    assert.equal(vaultProofRaw.includes(fakeAvKey), false);
+    assert.equal(vaultProofRaw.includes(fakeWhSecret), false);
+  } finally {
+    fs.rmSync(sandboxDir, { recursive: true, force: true });
   }
 });

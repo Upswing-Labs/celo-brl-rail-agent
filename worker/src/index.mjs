@@ -356,6 +356,7 @@ function resolveRuntimeConfig(env, requestUrl) {
     selfAgentRegistry: (env?.SELF_AGENT_REGISTRY || CONTRACTS.SELF_AGENT_REGISTRY).trim(),
     selfHumanProofProvider: (env?.SELF_HUMAN_PROOF_PROVIDER || CONTRACTS.SELF_HUMAN_PROOF_PROVIDER).trim(),
     selfAgentId: Number.isFinite(parsedSelfId) && parsedSelfId > 0 ? parsedSelfId : 0,
+    selfAgentAddress: (env?.SELF_AGENT_ADDRESS || "").trim(),
     selfSybilLimit: Number.isFinite(parsedSybil) && parsedSybil >= 0 ? parsedSybil : 0,
     selfDailyQuotaPerHuman: Number.isFinite(parsedQuota) && parsedQuota > 0 ? parsedQuota : DEFAULT_HUMAN_DAILY_QUOTA,
     agentVaultApiUrl: ((env?.AGENT_VAULT_API_URL || AGENT_VAULT_ENDPOINTS.API_URL).trim()).replace(/\/+$/, ""),
@@ -1886,7 +1887,8 @@ export function createWorker(deps = {}) {
         }
 
         if (request.method === "GET" && (path === "/self-agent" || path === "/api/self-agent/status")) {
-          const queryAddress = (url.searchParams.get("address") || cfg.payTo).trim();
+          const explicitAddress = (url.searchParams.get("address") || "").trim();
+          const queryAddress = (explicitAddress || cfg.selfAgentAddress || cfg.payTo).trim();
           const queryAgentId = url.searchParams.get("agentId") || (cfg.selfAgentId > 0 ? String(cfg.selfAgentId) : "");
           const bypassCache = url.searchParams.get("refresh") === "1";
 
@@ -1906,17 +1908,42 @@ export function createWorker(deps = {}) {
             rpcError = String(err?.message || err);
           }
 
-          const effectiveAgentId =
+          let effectiveAgentId =
             (onChain && onChain.agentId !== "0" ? onChain.agentId : "") ||
             (/^[1-9][0-9]*$/.test(queryAgentId) ? queryAgentId : "");
           const selfApiInfo = effectiveAgentId
             ? await selfAgentService.fetchSelfApiAgentInfo(effectiveAgentId, { chainId: cfg.chainId })
             : null;
 
+          // Linked/wallet-free registrations mint an agent signing address distinct from the human owner wallet.
+          // If no explicit ?address= override was passed and we have a configured SELF_AGENT_ID, verify it directly on-chain!
+          if (!explicitAddress && effectiveAgentId && (!onChain || !onChain.isVerified)) {
+            try {
+              onChain = await selfAgentService.readOnChainStatusByAgentId(effectiveAgentId, {
+                rpcUrl: cfg.celoRpcUrl,
+                registryAddress: cfg.selfAgentRegistry,
+                agentKey: selfApiInfo?.agentKey || null,
+              });
+              rpcError = null;
+              if (onChain.agentId && onChain.agentId !== "0") {
+                effectiveAgentId = onChain.agentId;
+              }
+            } catch (err) {
+              rpcError = rpcError || String(err?.message || err);
+            }
+          }
+
+          const resolvedAddress =
+            !explicitAddress && selfApiInfo?.agentAddress && /^0x[0-9a-fA-F]{40}$/.test(selfApiInfo.agentAddress)
+              ? selfApiInfo.agentAddress
+              : queryAddress;
           const verifiedLive = Boolean(
             onChain?.isVerified && onChain?.isProofFresh && onChain?.providerMatchesSelf
           );
-          const isSelfWallet = queryAddress.toLowerCase() === cfg.payTo.toLowerCase();
+          const isSelfWallet =
+            !explicitAddress ||
+            queryAddress.toLowerCase() === cfg.payTo.toLowerCase() ||
+            (Boolean(cfg.selfAgentAddress) && queryAddress.toLowerCase() === cfg.selfAgentAddress.toLowerCase());
 
           return jsonResponse({
             service: "upswing-brlrail-agent",
@@ -1930,7 +1957,8 @@ export function createWorker(deps = {}) {
               selfValidationRegistry: CONTRACTS.SELF_VALIDATION_REGISTRY,
               celoAgentVisa: CONTRACTS.CELO_AGENT_VISA,
             },
-            queriedAddress: queryAddress,
+            queriedAddress: resolvedAddress,
+            humanOwnerWallet: cfg.payTo,
             isOwnAgentWallet: isSelfWallet,
             verificationState: verifiedLive
               ? "verified_onchain"

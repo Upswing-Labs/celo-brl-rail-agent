@@ -83,7 +83,7 @@ export async function runSelfAgentId(argv = process.argv.slice(2)) {
         ? `${SELF_AGENT_API_BASE}/api/agent/info/${CELO_CHAIN_ID}/${effectiveId}`
         : `${SELF_AGENT_API_BASE}/api/agent/info/${CELO_CHAIN_ID}/<agentId>`,
       nextRegistrationCli:
-        `npx -p @selfxyz/agent-sdk self-agent register init --network mainnet --mode linked --human-address ${targetAddress} --minimum-age 18 --ofac --out .self-mainnet-session.json`,
+        `npx --no-install self-agent register init --mode linked --human-address ${targetAddress} --network mainnet --minimum-age 18 --ofac --out .self/mainnet-session.json`,
       timestamp: new Date().toISOString(),
     };
     const evidenceFile = writeEvidence("self_agent_id_status.json", report);
@@ -108,9 +108,9 @@ export async function runSelfAgentId(argv = process.argv.slice(2)) {
         agentName,
         disclosures: { minimumAge, ofac },
         cliCommands: [
-          `npx -p @selfxyz/agent-sdk self-agent register init --network mainnet --mode ${regMode} --human-address ${targetAddress} --minimum-age ${minimumAge} --ofac --out .self-mainnet-session.json`,
-          "npx -p @selfxyz/agent-sdk self-agent register open --session .self-mainnet-session.json",
-          "npx -p @selfxyz/agent-sdk self-agent register wait --session .self-mainnet-session.json",
+          `npx --no-install self-agent register init --mode ${regMode} --human-address ${targetAddress} --network mainnet --minimum-age ${minimumAge} --ofac --out .self/mainnet-session.json`,
+          "npx --no-install self-agent register wait --session .self/mainnet-session.json --open --timeout-seconds 1800",
+          "npx --no-install self-agent register export --session .self/mainnet-session.json --unsafe --out-key ../../../secrets/self-agent.key",
         ],
         webPortalAlternative: "https://app.ai.self.xyz/",
         timestamp: new Date().toISOString(),

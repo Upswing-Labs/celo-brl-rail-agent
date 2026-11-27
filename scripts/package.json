@@ -18,8 +18,12 @@
     "usebuy:live": "node run_usebuy_intel.mjs --live",
     "self:status": "node run_self_agent_id.mjs --mode status",
     "self:register": "node run_self_agent_id.mjs --mode register --live",
+    "self:finalize:dry": "node finalize_self_agent.mjs --dry-run",
+    "self:finalize": "node finalize_self_agent.mjs",
     "vault:dry": "node run_agent_vault.mjs",
-    "vault:live": "node run_agent_vault.mjs --live"
+    "vault:live": "node run_agent_vault.mjs --live",
+    "vault:finalize:dry": "node finalize_agent_vault.mjs --dry-run",
+    "vault:finalize": "node finalize_agent_vault.mjs --live"
   },
   "dependencies": {
     "@altananetwork/sdk": "^1.2.0",

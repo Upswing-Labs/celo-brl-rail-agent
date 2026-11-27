@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
 export const EVIDENCE_DIR = path.join(PROJECT_ROOT, "evidence");
+export const DEFAULT_SURVIVOR_ENV_PATH = path.resolve(PROJECT_ROOT, "..", "..", "secrets", "survivor.env");
 
 export const CELO_CHAIN_ID = 42220;
 export const CELO_RPC_URL = process.env.CELO_RPC_URL || "https://celo-rpc.publicnode.com";
@@ -140,4 +141,72 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
     }
   }
   return { flags, options, isLive: flags.has("live") };
+}
+
+/**
+ * Parses a .env file into a plain key->value map without mutating process.env
+ * or logging secret values.
+ */
+export function loadEnvMapFromFile(envFilePath = DEFAULT_SURVIVOR_ENV_PATH) {
+  const result = {};
+  if (!envFilePath || !fs.existsSync(envFilePath)) {
+    return result;
+  }
+  const content = fs.readFileSync(envFilePath, "utf8");
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const stripped = line.startsWith("export ") ? line.slice(7).trim() : line;
+    const eqIdx = stripped.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = stripped.slice(0, eqIdx).trim();
+    let val = stripped.slice(eqIdx + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (key) result[key] = val;
+  }
+  return result;
+}
+
+/**
+ * Looks up the first non-empty secret across one or more candidate variable names,
+ * preferring process.env first and falling back to ../../../secrets/survivor.env.
+ * Never logs or echoes secret material.
+ */
+export function getSecretFromEnvOrFile(
+  candidateNames,
+  { envFile = DEFAULT_SURVIVOR_ENV_PATH, env = process.env } = {}
+) {
+  const names = Array.isArray(candidateNames) ? candidateNames : [candidateNames];
+  for (const name of names) {
+    if (!name) continue;
+    const v = String(env?.[name] || "").trim();
+    if (v) {
+      return { value: v, source: "process.env", matchedName: name };
+    }
+  }
+  const fileMap = loadEnvMapFromFile(envFile);
+  for (const name of names) {
+    if (!name) continue;
+    const v = String(fileMap[name] || "").trim();
+    if (v) {
+      return { value: v, source: "survivor.env", matchedName: name };
+    }
+  }
+  return { value: "", source: null, matchedName: null };
+}
+
+/**
+ * Redacts any non-empty secret strings from diagnostic text before displaying/storing.
+ */
+export function redactSecrets(text, secretValues = []) {
+  let out = String(text ?? "");
+  for (const secret of secretValues) {
+    const s = String(secret || "").trim();
+    if (s.length >= 6) {
+      out = out.split(s).join("[REDACTED]");
+    }
+  }
+  return out;
 }

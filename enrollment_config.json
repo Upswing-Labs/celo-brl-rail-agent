@@ -24,8 +24,12 @@
   "celoscan_url": "https://celoscan.io/tx/0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1",
   "self_agent_registry": "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944",
   "self_human_proof_provider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
-  "self_agent_id": "pending_owner_passport_scan",
+  "self_agent_id": "231",
   "agent_vault_mcp_url": "https://mcp.agentvault.io/mcp",
   "agent_vault_api_url": "https://api.agentvault.io",
-  "agent_vault_target_website": "https://github.com/login"
+  "agent_vault_target_website": "https://github.com/login",
+  "self_agent_address": "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+  "self_agent_owner": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+  "self_agent_judge_url": "https://agent-api.self.xyz/api/agent/info/42220/231",
+  "self_agent_verified_utc": "2026-11-27T19:21:32.431Z"
 }

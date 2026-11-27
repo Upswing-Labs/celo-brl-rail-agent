@@ -215,6 +215,97 @@ export function createSelfAgentService({ fetchFn, nowFn = () => Date.now(), cach
   }
 
   /**
+   * Reads live Proof-of-Human status directly by minted `agentId` from Celo Mainnet SelfAgentRegistry.
+   * Supports linked / wallet-free registrations where the agent's signing key differs from the human NFT owner.
+   */
+  async function readOnChainStatusByAgentId(
+    agentIdInput,
+    { rpcUrl = DEFAULT_CELO_RPC, registryAddress = SELF_CONTRACTS.REGISTRY, agentKey = null } = {}
+  ) {
+    const idStr = String(agentIdInput || "0").trim();
+    if (!/^[1-9][0-9]*$/.test(idStr)) {
+      throw new Error(`Invalid Self Agent ID "${idStr}". Expected positive integer.`);
+    }
+    const agentId = BigInt(idStr);
+    const encodedId = encodeUint256(agentId);
+
+    const [hasProofHex, freshHex, nullifierHex, providerHex, expiresHex, expectedProvider] = await Promise.all([
+      ethCall(rpcUrl, registryAddress, SELF_SELECTORS.hasHumanProof + encodedId),
+      ethCall(rpcUrl, registryAddress, SELF_SELECTORS.isProofFresh + encodedId),
+      ethCall(rpcUrl, registryAddress, SELF_SELECTORS.getHumanNullifier + encodedId),
+      ethCall(rpcUrl, registryAddress, SELF_SELECTORS.getProofProvider + encodedId),
+      ethCall(rpcUrl, registryAddress, SELF_SELECTORS.proofExpiresAt + encodedId),
+      getSelfProofProviderAddress(rpcUrl, registryAddress),
+    ]);
+
+    let owner = "0x0000000000000000000000000000000000000000";
+    try {
+      const ownerHex = await ethCall(rpcUrl, registryAddress, SELF_SELECTORS.ownerOf + encodedId);
+      owner = decodeAddressResult(ownerHex);
+    } catch {
+      owner = "0x0000000000000000000000000000000000000000";
+    }
+
+    const hasHumanProof = decodeBoolResult(hasProofHex);
+    const isProofFresh = decodeBoolResult(freshHex);
+    const nullifier = decodeUint256Result(nullifierHex);
+    const proofProvider = decodeAddressResult(providerHex);
+    const proofExpiresAtSec = decodeUint256Result(expiresHex);
+
+    let agentCount = 0n;
+    if (nullifier > 0n) {
+      const countHex = await ethCall(
+        rpcUrl,
+        registryAddress,
+        SELF_SELECTORS.getAgentCountForHuman + encodeUint256(nullifier)
+      );
+      agentCount = decodeUint256Result(countHex);
+    }
+
+    let normalizedKey = null;
+    let keyVerified = null;
+    let keyAgentId = null;
+    if (agentKey) {
+      normalizedKey = `0x${encodeBytes32(agentKey)}`;
+      const encodedKey = encodeBytes32(normalizedKey);
+      const [verifiedHex, keyIdHex] = await Promise.all([
+        ethCall(rpcUrl, registryAddress, SELF_SELECTORS.isVerifiedAgent + encodedKey),
+        ethCall(rpcUrl, registryAddress, SELF_SELECTORS.getAgentId + encodedKey),
+      ]);
+      keyVerified = decodeBoolResult(verifiedHex);
+      keyAgentId = decodeUint256Result(keyIdHex).toString();
+    }
+
+    const providerMatchesSelf =
+      proofProvider.toLowerCase() === expectedProvider.toLowerCase() &&
+      expectedProvider !== "0x0000000000000000000000000000000000000000";
+
+    const isVerified =
+      keyVerified !== null
+        ? Boolean(keyVerified && keyAgentId === idStr && hasHumanProof && isProofFresh)
+        : Boolean(hasHumanProof && isProofFresh);
+
+    return {
+      agentKey: normalizedKey,
+      registryAddress,
+      owner,
+      isVerified,
+      agentId: idStr,
+      keyMatchesAgentId: keyAgentId !== null ? keyAgentId === idStr : null,
+      hasHumanProof,
+      isProofFresh,
+      nullifier: nullifier.toString(),
+      agentCountForHuman: agentCount.toString(),
+      proofProvider,
+      expectedSelfProvider: expectedProvider,
+      providerMatchesSelf,
+      proofExpiresAtUnix: proofExpiresAtSec > 0n ? Number(proofExpiresAtSec) : null,
+      proofExpiresAt: proofExpiresAtSec > 0n ? new Date(Number(proofExpiresAtSec) * 1000).toISOString() : null,
+      judgeVerifyUrl: `${SELF_API_BASE}/api/agent/info/42220/${idStr}`,
+    };
+  }
+
+  /**
    * Queries official Self Agent API (`GET https://agent-api.self.xyz/api/agent/info/42220/<agentId>`).
    */
   async function fetchSelfApiAgentInfo(agentId, { chainId = 42220, apiBase = SELF_API_BASE } = {}) {
@@ -471,6 +562,7 @@ export function createSelfAgentService({ fetchFn, nowFn = () => Date.now(), cach
 
   return {
     readOnChainStatus,
+    readOnChainStatusByAgentId,
     fetchSelfApiAgentInfo,
     verifySignedRequest,
     checkAndConsumeHumanQuota,
