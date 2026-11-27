@@ -31,5 +31,13 @@
   "self_agent_address": "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
   "self_agent_owner": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
   "self_agent_judge_url": "https://agent-api.self.xyz/api/agent/info/42220/231",
-  "self_agent_verified_utc": "2026-11-27T19:21:32.431Z"
+  "self_agent_verified_utc": "2026-11-27T19:21:32.431Z",
+  "agent_vault_verified_utc": "2026-11-27T19:53:34.272Z",
+  "agent_vault": {
+    "wallet_address": "0x4d1d229ba36b9c3a5150f9f20e237606e544c0ed",
+    "wallet_token": "av_wallet_37qq8",
+    "login_site": "https://github.com/login",
+    "per_tx_cap_usd": 0.01,
+    "verified_live": true
+  }
 }

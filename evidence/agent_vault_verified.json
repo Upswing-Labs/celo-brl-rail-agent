@@ -1,0 +1,198 @@
+{
+  "mode": "LIVE_VERIFIED",
+  "track": "Track 4 — Online & Onchain Checkout (Agent Vault)",
+  "chainId": 42220,
+  "demoSite": "https://github.com/login",
+  "demoHost": "github.com",
+  "cardSpendRequiredUsd": 0,
+  "apiKeySource": "survivor.env",
+  "agentVaultApi": {
+    "apiUrl": "https://api.agentvault.io",
+    "recipesReachable": true,
+    "tokensEndpointStatus": 200,
+    "loginCount": 1,
+    "cardCount": 0,
+    "walletCount": 1,
+    "usedRealLoginTokens": true,
+    "usedRealWalletToken": true,
+    "wallets": [
+      {
+        "card": "av_wallet_37qq8",
+        "network": "celo",
+        "tokens": [
+          "USDC",
+          "USDT",
+          "USAT"
+        ]
+      }
+    ]
+  },
+  "zeroCredentialAudit": {
+    "mockTokenCount": 21,
+    "loginTokenCount": 2,
+    "walletTokenCount": 1,
+    "mockTokens": [
+      {
+        "path": "identity[0].tokens.dob",
+        "kind": "identity",
+        "token": "av_id_dob_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.dob_day",
+        "kind": "identity",
+        "token": "av_id_dob_day_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.dob_dmy",
+        "kind": "identity",
+        "token": "av_id_dob_dmy_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.dob_mdy",
+        "kind": "identity",
+        "token": "av_id_dob_mdy_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.dob_month",
+        "kind": "identity",
+        "token": "av_id_dob_month_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.dob_year",
+        "kind": "identity",
+        "token": "av_id_dob_year_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.email",
+        "kind": "identity",
+        "token": "av_id_email_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.first_name",
+        "kind": "identity",
+        "token": "av_id_first_name_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.full_name",
+        "kind": "identity",
+        "token": "av_id_full_name_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.gender",
+        "kind": "identity",
+        "token": "av_id_gender_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.last_name",
+        "kind": "identity",
+        "token": "av_id_last_name_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.phone",
+        "kind": "identity",
+        "token": "av_id_phone_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.phone_area",
+        "kind": "identity",
+        "token": "av_id_phone_area_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.phone_country",
+        "kind": "identity",
+        "token": "av_id_phone_country_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.phone_line",
+        "kind": "identity",
+        "token": "av_id_phone_line_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.phone_national",
+        "kind": "identity",
+        "token": "av_id_phone_national_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.phone_prefix",
+        "kind": "identity",
+        "token": "av_id_phone_prefix_37qq8"
+      },
+      {
+        "path": "identity[0].tokens.title",
+        "kind": "identity",
+        "token": "av_id_title_37qq8"
+      },
+      {
+        "path": "logins[0].tokens.password",
+        "kind": "login",
+        "token": "av_login_github_password_37qq8"
+      },
+      {
+        "path": "logins[0].tokens.username",
+        "kind": "login",
+        "token": "av_login_github_username_37qq8"
+      },
+      {
+        "path": "wallets[0].card",
+        "kind": "wallet",
+        "token": "av_wallet_37qq8"
+      }
+    ],
+    "zeroRawLeaksConfirmed": true
+  },
+  "liveWorkerGuardrailSuite": {
+    "endpoint": "https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/validate-tokens",
+    "allPassed": true,
+    "checks": {
+      "mockTokenLoginAllowed": true,
+      "rawPasswordLeakBlocked": true,
+      "x402WithinCapAllowed": true,
+      "x402OverCapBlockedWithLimitReached": true
+    },
+    "responses": {
+      "mockTokenLogin": {
+        "httpStatus": 200,
+        "verdict": "ALLOW",
+        "code": "ok"
+      },
+      "rawPasswordBlock": {
+        "httpStatus": 403,
+        "verdict": "BLOCK",
+        "code": "raw_credential_blocked"
+      },
+      "x402WithinCap": {
+        "httpStatus": 200,
+        "verdict": "ALLOW",
+        "code": "ok"
+      },
+      "x402OverCapLimitReached": {
+        "httpStatus": 403,
+        "verdict": "BLOCK",
+        "code": "limit_reached"
+      }
+    }
+  },
+  "localSignedWebhookSuite": {
+    "allPassed": true,
+    "usedEphemeralTestSecret": true,
+    "checks": {
+      "tamperedSignatureRejected401": true,
+      "validHmacSignatureAccepted200": true,
+      "duplicateRetryDeduplicated": true
+    }
+  },
+  "liveWebhookProbe": {
+    "attempted": false,
+    "passed": null,
+    "note": "Webhook secret not bound on both local env and live Worker."
+  },
+  "officialEndpoints": {
+    "mcpUrl": "https://mcp.agentvault.io/mcp",
+    "apiUrl": "https://api.agentvault.io",
+    "proxyUrl": "wss://proxy.agentvault.io/v1",
+    "workerStatus": "https://upswing-brlrail.upswing-labs.workers.dev/agent-vault",
+    "workerValidator": "https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/validate-tokens",
+    "workerWebhook": "https://upswing-brlrail.upswing-labs.workers.dev/api/agent-vault/webhook"
+  },
+  "timestamp": "2026-11-27T19:53:34.274Z"
+}
