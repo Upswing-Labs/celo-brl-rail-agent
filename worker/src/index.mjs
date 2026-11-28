@@ -73,7 +73,7 @@ export const LIVE_MAINNET_PROOFS = Object.freeze({
   track2AltanaSmartWallet: {
     status: "LIVE_CONFIRMED",
     walletAddress: "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
-    explorerUrl: "https://explorer.altana.network/wallet/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+    explorerUrl: "https://explorer.altana.network/account/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
     grantSessionTx: "0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401",
     inCapExecutionTx: "0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109",
     killSwitchRevokeTx: "0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1",
@@ -1145,7 +1145,7 @@ function renderDashboardHtml(cfg, corridor) {
     margin:10px 0 0;padding:12px 14px;border-radius:10px;background:#070A12;
     border:1px solid var(--border);overflow-x:auto;font-family:var(--mono);font-size:.77rem;color:#C9D7EC;
   }
-  .api-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .api-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
   @media (max-width:920px){.api-grid{grid-template-columns:1fr}}
   .foot{
     margin-top:26px;padding-top:16px;border-top:1px solid var(--border);

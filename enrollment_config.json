@@ -51,7 +51,7 @@
     },
     "track2_altana_smart_wallet": {
       "wallet_address": "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
-      "explorer_url": "https://explorer.altana.network/wallet/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+      "explorer_url": "https://explorer.altana.network/account/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
       "grant_session_tx": "0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401",
       "in_cap_exec_tx": "0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109",
       "kill_switch_revoke_tx": "0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1",
