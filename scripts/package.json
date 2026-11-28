@@ -20,8 +20,12 @@
     "self:register": "node run_self_agent_id.mjs --mode register --live",
     "self:finalize:dry": "node finalize_self_agent.mjs --dry-run",
     "self:finalize": "node finalize_self_agent.mjs",
+    "self:x402:dry": "node run_self_agent_x402.mjs",
+    "self:x402:live": "node run_self_agent_x402.mjs --live",
     "vault:dry": "node run_agent_vault.mjs",
     "vault:live": "node run_agent_vault.mjs --live",
+    "vault:x402:dry": "node run_agent_vault_x402.mjs",
+    "vault:x402:live": "node run_agent_vault_x402.mjs --live",
     "vault:finalize:dry": "node finalize_agent_vault.mjs --dry-run",
     "vault:finalize": "node finalize_agent_vault.mjs --live"
   },

@@ -1,0 +1,56 @@
+{
+  "mode": "LIVE_CONFIRMED",
+  "chainId": 42220,
+  "walletAddress": "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+  "appCode": [
+    "upswing_brlrail",
+    "celo_3eb0fab28eb0"
+  ],
+  "keyStoreFeeCelo": "8.6097",
+  "grantQuoteBalances": [
+    {
+      "chainId": 42220,
+      "address": "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+      "token": "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+      "symbol": "USD₮",
+      "decimals": 6,
+      "balance": "250000",
+      "needed": "116909",
+      "sufficient": true
+    },
+    {
+      "chainId": 42220,
+      "address": "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+      "token": "0x0000000000000000000000000000000000000000",
+      "symbol": "CELO",
+      "decimals": 18,
+      "balance": "19300000000000000000",
+      "needed": "18941559434480801522",
+      "sufficient": true
+    }
+  ],
+  "grantSession": {
+    "txHash": "0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401",
+    "keyId": "0xace425bf26b473838028e148cb75421fe52795da46a4e8a961b171b65aea1065",
+    "expiryUnix": 1795979137,
+    "celoscanUrl": "https://celoscan.io/tx/0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401"
+  },
+  "inCapAgentExecution": {
+    "status": "CONFIRMED",
+    "statusCode": 200,
+    "txHash": "0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109",
+    "celoscanUrl": "https://celoscan.io/tx/0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109"
+  },
+  "killSwitchRevoke": {
+    "txHash": "0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1",
+    "celoscanUrl": "https://celoscan.io/tx/0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1"
+  },
+  "postRevokeAgentAttempt": {
+    "blockedAsExpected": true,
+    "threwError": true,
+    "errorCode": "unknown",
+    "message": "Key hash 0xb5613b8bf3d1814d221d68137f996ec33dc28b7f0fd947ba8a169d70e036e17b is unknown. Try again; the debug log has the whole failure."
+  },
+  "altanaExplorerUrl": "https://explorer.altana.network/wallet/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+  "timestamp": "2026-11-28T19:06:57.409Z"
+}

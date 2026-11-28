@@ -9,6 +9,20 @@
 
 ---
 
+## Live Onchain Proof Matrix — All 4 Loops House Tracks Executed on Celo Mainnet (`42220`)
+
+Every track has been executed **live on Celo Mainnet** with verifiable Celoscan transactions, ERC-8021 attribution (`celo_3eb0fab28eb0`), and sanitized JSON receipts committed under [`./evidence/`](./evidence/):
+
+| Track | Live Proof & Onchain Evidence (Celo Mainnet `42220`) | Verification Link / Evidence |
+|---|---|---|
+| **Identity & Attribution** | ERC-8004 Agent **`#10154`** + ERC-8021 Schema 0 tag **`celo_3eb0fab28eb0`** | [`8004scan #10154`](https://8004scan.io/agents/celo/10154) · [`TX 0x4a999d...f7a1`](https://celoscan.io/tx/0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1) · [`proof`](./evidence/erc8004_registration_proof.json) |
+| **Track 1 · Stablecoin Corridors (Textile FX)** | **Leg 1:** `1.10 USD₮ → 6.194169 Ripio wBRL` (`rfq_3czgeMaYAWuWctpx`, Block `83991644`)<br/>**Leg 2 (Round-Trip):** `6.19 wBRL → 1.098162 USD₮` (`$0.0018` spread, Block `83991691`)<br/>**Gas Rebalance:** `0.10 USD₮ → 1.719096 CELO` (Block `83991795`)<br/>All 3 verified `celo_3eb0fab28eb0` via `@celo/attribution-tags:verifyTx` | [`Leg 1 TX`](https://celoscan.io/tx/0x3eefef659ce588a92c4ab341b87e786e95dd3aa78878e6d001dc5d6283614e45) · [`Leg 2 TX`](https://celoscan.io/tx/0x5d1a7051d8538a1e8bfb269d814fa1b394bcd9c36ff447519a85ea6c5816a061) · [`Gas TX`](https://celoscan.io/tx/0x07238caef267c696c2291b0d567c7d3d4ea17465cc92ce9412c7b67e8dbe42d9) · [`proofs`](./evidence/textile_corridor_usdt-wbrl_proof.json) |
+| **Track 2 · Altana Smart Agentic Wallets** | Dedicated EIP-7702 Smart Wallet `0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7`<br/>1. `grantSession` (KeyStore `0x83b3...d27c`, `celo_3eb0fab28eb0`)<br/>2. `inCapAgentExecution` (Session Key only, `CONFIRMED`)<br/>3. `killSwitchRevoke` (1-tx Emergency Kill-Switch)<br/>4. `postRevokeAgentAttempt`: **`blockedAsExpected: true`** (`Key hash ... is unknown`) | [`Altana Explorer`](https://explorer.altana.network/wallet/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7) · [`Grant TX`](https://celoscan.io/tx/0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401) · [`Exec TX`](https://celoscan.io/tx/0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109) · [`Revoke TX`](https://celoscan.io/tx/0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1) · [`proof`](./evidence/altana_spend_guard_proof.json) |
+| **Track 3 · Verified Agent Payments (Self Agent ID)** | Soulbound ZK-Passport **Self Agent ID `#231`** (`0xb286...D0a0`, strength `100`, `18+`, OFAC clean, zero PII)<br/>• Unsigned caller → **`HTTP 403 DENIED_UNVERIFIED_AGENT`**<br/>• Verified `#231` → **60% discount** (`$0.002 USD₮` vs `$0.005`) + per-human nullifier quota (`1/3`)<br/>• Gasless Celo native x402 settlement via `api.x402.celo.org` (Block `83992374`) | [`Judge Verify API`](https://agent-api.self.xyz/api/agent/info/42220/231) · [`x402 TX 0xa31c6d...734f`](https://celoscan.io/tx/0xa31c6d467146f22b2b568a20cdb896ee71f734003a8f0a077a777b0ac59e734f) · [`/self-agent`](https://upswing-brlrail.upswing-labs.workers.dev/self-agent) · [`proof`](./evidence/self_agent_x402_live_proof.json) |
+| **Track 4 · Online & Onchain Checkout (Agent Vault)** | Zero-Credential Mock Tokens (`av_login_github_*`, `av_wallet_37qq8`, `21` mock tokens, **`zeroRawLeaksConfirmed: true`**)<br/>• Owner-approved `$0.005 USD₮` live x402 call via `proxy.agentvault.io/v1/wallet/pay` to `gateway.usebuy.ai/v1/social/x/posts/search` (zero private key exposure)<br/>• Over-cap `$0.023` request halted (`sent: false`, `HTTP 202 pending`) + Worker guardrail `HTTP 403 limit_reached` & `raw_credential_blocked` | [`x402 TX 0x252a2c...0ede`](https://celoscan.io/tx/0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede) · [`/agent-vault`](https://upswing-brlrail.upswing-labs.workers.dev/agent-vault) · [`proof`](./evidence/agent_vault_x402_live_proof.json) · [`catalog proof`](./evidence/agent_vault_verified.json) |
+
+---
+
 ## Live Production Endpoints & Onchain Identity
 
 | Component | Live Verified Value |
@@ -93,9 +107,16 @@ celo-brl-rail-agent/
 │   ├── lib/config.mjs               # Celo Mainnet contract registry & env/file key loader
 │   ├── lib/attribution.mjs          # ERC-8021 Schema 0 tagging (`celo_3eb0fab28eb0`) & verifyTx()
 │   ├── register_erc8004.mjs         # ERC-8004 registration with ERC-8021 tag appended
-│   ├── run_textile_corridor.mjs     # Textile FX RFQ USDt->wBRL / USDt->CELO (includeAttribution: false)
+│   ├── run_textile_corridor.mjs     # Textile FX RFQ USDt<->wBRL / USDt->CELO (EIP-191 takerProof + ERC-8021)
 │   ├── run_altana_spend_guard.mjs   # Full Altana Smart Wallet grant -> execute -> revokeSession() proof
-│   └── run_usebuy_intel.mjs         # Paid USDt x402 market intel via gateway.usebuy.ai
+│   ├── run_self_agent_id.mjs        # Self Agent ID status, registration & EIP-191 signed probe
+│   ├── run_self_agent_x402.mjs      # Track 3 end-to-end 403 gate + 60% discount + live x402 settlement
+│   ├── finalize_self_agent.mjs      # One-command Self Agent ID onchain verify + Worker deploy finalizer
+│   ├── run_agent_vault.mjs          # Agent Vault mock-token & URL-locking guardrail checker
+│   ├── run_agent_vault_x402.mjs     # Track 4 live proxy.agentvault.io/v1/wallet/pay Celo x402 & cap guard
+│   ├── finalize_agent_vault.mjs     # One-command Agent Vault zero-leak audit + Worker guardrail finalizer
+│   └── run_usebuy_intel.mjs         # Direct paid USDt x402 market intel via gateway.usebuy.ai
+├── evidence/                        # Sanitized live Celo Mainnet proof JSONs for all 4 Tracks
 ├── tests/
 │   └── test_worker_and_scripts.mjs  # Comprehensive Node 22 built-in test suite (`node --test`)
 ├── enrollment_config.json           # Public Loops House enrollment manifest (no secrets)

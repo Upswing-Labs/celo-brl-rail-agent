@@ -11,6 +11,7 @@
  *   Loops House tag (`celo_3eb0fab28eb0`) so double-tagging never occurs.
  * - Safe DRY-RUN by default. Pass `--live` to execute on Celo Mainnet.
  */
+import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import {
   AGENT_WALLET_ADDRESS,
@@ -36,6 +37,15 @@ const PAIRS = Object.freeze({
     buyDecimals: 18,
     minSellAtomic: 1_000_000n, // 1.00 USDt hard floor
     defaultAmountHuman: "1.10",
+  },
+  "wbrl-usdt": {
+    label: "Ripio wBRL -> USDt",
+    sellToken: CONTRACTS.WBRL,
+    buyToken: CONTRACTS.USDT,
+    sellDecimals: 18,
+    buyDecimals: 6,
+    minSellAtomic: 5_500_000_000_000_000_000n, // ~5.5 wBRL (~$1.00 USDt floor)
+    defaultAmountHuman: "6.00",
   },
   "usdt-celo": {
     label: "USDt -> CELO",
@@ -254,8 +264,34 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
     Accept: "application/json",
     "User-Agent": "Upswing-BRL-Rail/1.0",
   };
+  const rfqBody = {
+    chainId: CELO_CHAIN_ID,
+    sellToken: pair.sellToken,
+    buyToken: pair.buyToken,
+    sellAmount: sellAtomic.toString(),
+    taker: account.address,
+    includeAttribution: false, // CRITICAL: prevent double-tagging with our ERC-8021 suffix!
+  };
   if (textileKey) {
     rfqHeaders.Authorization = `Bearer ${textileKey}`;
+  } else {
+    // Permissionless EIP-191 TakerControl proof_of_control (Textile OpenAPI v2 spec)
+    const nonce = `0x${randomBytes(32).toString("hex")}`;
+    const issuedAt = Date.now();
+    const proofMsg = [
+      "Textile Taker Control",
+      "Version: 1",
+      "",
+      "Sign to prove you control this wallet so Textile can request a firm",
+      "quote for it. This does not approve any transfer, trade or allowance.",
+      "",
+      `Wallet: ${account.address.toLowerCase()}`,
+      `Chain: ${CELO_CHAIN_ID}`,
+      `Nonce: ${nonce.toLowerCase()}`,
+      `Issued at: ${issuedAt}`,
+    ].join("\n");
+    const signature = await account.signMessage({ message: proofMsg });
+    rfqBody.takerProof = { nonce, issuedAt, signature, scheme: "eip191" };
   }
 
   const rfqRes = await fetchJsonWithTimeout(
@@ -263,14 +299,7 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
     {
       method: "POST",
       headers: rfqHeaders,
-      body: JSON.stringify({
-        chainId: CELO_CHAIN_ID,
-        sellToken: pair.sellToken,
-        buyToken: pair.buyToken,
-        sellAmount: sellAtomic.toString(),
-        taker: account.address,
-        includeAttribution: false, // CRITICAL: prevent double-tagging with our ERC-8021 suffix!
-      }),
+      body: JSON.stringify(rfqBody),
     },
     75_000
   );
@@ -291,7 +320,7 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
   if (!ALLOWLISTED_TEXTILE_REACTORS.has(reactor)) {
     throw new Error(`Spend Guard BLOCK: Textile returned unallowlisted reactor ${reactor}`);
   }
-  const takerPays = BigInt(quote.takerPays || sellAtomic);
+  const takerPays = BigInt(quote.takerPays || quote.sellAmount || sellAtomic);
   const maxCapAtomic = parseDecimalToAtomic(String(maxCapUsd), pair.sellDecimals);
   if (takerPays > maxCapAtomic) {
     throw new Error(`Spend Guard BLOCK: quote.takerPays (${takerPays}) exceeds cap (${maxCapAtomic}).`);
@@ -300,8 +329,8 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
     throw new Error(`Quote expired or too close to expiry: ${quote.expiresAt}`);
   }
 
-  // 4. Exact USDT allowance check & non-zero reset to 0 before approving takerPays
-  const spender = txSwap.to;
+  // 4. Exact ERC-20 allowance check & non-zero reset to 0 before approving takerPays
+  const spender = quote.spender || txSwap.to;
   const currentAllowance = await publicClient.readContract({
     address: pair.sellToken,
     abi: ERC20_ABI,

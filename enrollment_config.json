@@ -38,6 +38,38 @@
     "wallet_token": "av_wallet_37qq8",
     "login_site": "https://github.com/login",
     "per_tx_cap_usd": 0.01,
-    "verified_live": true
+    "verified_live": true,
+    "live_x402_tx_hash": "0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede",
+    "live_x402_celoscan_url": "https://celoscan.io/tx/0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede"
+  },
+  "live_mainnet_proofs": {
+    "track1_textile_corridor": {
+      "usdt_to_wbrl_tx": "0x3eefef659ce588a92c4ab341b87e786e95dd3aa78878e6d001dc5d6283614e45",
+      "wbrl_to_usdt_tx": "0x5d1a7051d8538a1e8bfb269d814fa1b394bcd9c36ff447519a85ea6c5816a061",
+      "usdt_to_celo_tx": "0x07238caef267c696c2291b0d567c7d3d4ea17465cc92ce9412c7b67e8dbe42d9",
+      "erc8021_verified": true
+    },
+    "track2_altana_smart_wallet": {
+      "wallet_address": "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+      "explorer_url": "https://explorer.altana.network/wallet/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+      "grant_session_tx": "0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401",
+      "in_cap_exec_tx": "0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109",
+      "kill_switch_revoke_tx": "0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1",
+      "post_revoke_blocked": true
+    },
+    "track3_self_agent_x402": {
+      "agent_id": "231",
+      "judge_verify_url": "https://agent-api.self.xyz/api/agent/info/42220/231",
+      "unverified_http_status": 403,
+      "verified_discount_pct": 60,
+      "x402_settlement_tx": "0xa31c6d467146f22b2b568a20cdb896ee71f734003a8f0a077a777b0ac59e734f",
+      "block_number": 83992374
+    },
+    "track4_agent_vault_x402": {
+      "wallet_handle": "av_wallet_37qq8",
+      "zero_raw_leaks_confirmed": true,
+      "owner_approved_x402_tx": "0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede",
+      "over_cap_halted_zero_spend": true
+    }
   }
 }

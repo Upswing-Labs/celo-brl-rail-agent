@@ -1,0 +1,64 @@
+{
+  "mode": "LIVE_CONFIRMED",
+  "track": "Track 4 — Online & Onchain Checkout (Agent Vault Celo x402)",
+  "chainId": 42220,
+  "network": "eip155:42220",
+  "proxyEndpoint": "https://proxy.agentvault.io/v1/wallet/pay",
+  "walletHandle": "av_wallet_37qq8",
+  "walletTokensSupported": [
+    "USDC",
+    "USDT",
+    "USAT"
+  ],
+  "loginMockTokens": [
+    "av_login_github_password_37qq8",
+    "av_login_github_username_37qq8"
+  ],
+  "zeroRawLeaksConfirmed": true,
+  "step1InCapPayment": {
+    "idempotencyKey": "av_upswing_d69e4d58b5af17fc",
+    "requestedMaxUsd": "0.005",
+    "token": "USDT",
+    "buyUrl": "https://gateway.usebuy.ai/v1/social/x/posts/search",
+    "httpStatus": 200,
+    "response": {
+      "ok": true,
+      "outcome": "paid",
+      "idempotencyKey": "av_upswing_d69e4d58b5af17fc",
+      "paymentId": "pay:jn77031hmh64bw2kvj9drenh758k1xws:av_upswing_d69e4d58b5af17fc",
+      "network": "celo",
+      "sent": true,
+      "httpStatus": 200,
+      "txHash": "0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede",
+      "amount": "0.005",
+      "token": "USDT",
+      "contentType": "application/json; charset=utf-8",
+      "bodyPreview": "{\"capability\":\"x.posts.search\",\"transaction\":\"0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede\",\"payment\":{\"token\":\"USDT\",\"asset\":\"0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e\",\"atomic\":\"5000\",\"usd\":\"0.005\"},\"provider\":\"tikhub\",\"upstreamRunId\":\"01M8HT27N387QR786XRGWQZHJA\",\"resultCount\":1,\"output\":{\"status\":\"ok\",\"timeline\":[{\"type\":\"tweet\",\"tweet_id\":\"2116041049579590080\",\"screen_name\":\"Omaofweb3\",\"bookmarks\":29,\"favorites\":518,\"created_at\":\"Fri Oct 30 05:34:35 +0000 2026\",\"text\":\"if you earn in dollars and spend in naira, you know how important exchange rates are.\\n\\ndifferent platforms quote different rates, and sometimes you don’t know exactly what you’ll receive until you’re ready to convert.\\n\\nthat’s why i built NairaBridge FX, an agent on @Celo that converts USDT to cNGN and back using firm rates from @Textileprotocol \\n\\nyou can check the rate on telegram, type /convert and see how much you’ll receive before approving the transaction.\\n\\neverything happens in your own wallet. \\n- no p2p\\n- no escrow\\n- no one holding your funds.\\n\\nin this demo, i convert $50 live on mainnet, from the first message to the transaction receipt on Celoscan.\\n\\nrates are public a...[truncated]"
+    }
+  },
+  "step2OverCapLimitGuard": {
+    "requestedMaxUsd": "0.05",
+    "sellerActualPriceUsd": "0.023",
+    "agentCardPerTxLimitUsd": "0.01",
+    "token": "USDT",
+    "buyUrl": "https://gateway.usebuy.ai/v1/social/linkedin/company/posts",
+    "httpStatus": 202,
+    "blockedWithLimitReached": false,
+    "zeroFundsSpent": true,
+    "response": {
+      "ok": true,
+      "outcome": "pending",
+      "message": "Waiting on the owner to approve this payment. Call pay_request again with the same idempotencyKey to check; nothing was paid yet.",
+      "idempotencyKey": "av_overcap_ce79e26afebf76db",
+      "paymentId": "pay:jn77031hmh64bw2kvj9drenh758k1xws:av_overcap_ce79e26afebf76db",
+      "network": "celo",
+      "sent": false,
+      "amount": "0.023",
+      "token": "USDT",
+      "approvalId": "js7emmp16qcbj2z5g0qk2wcmk98k364a",
+      "approvalExpiresAt": 1795895221364
+    }
+  },
+  "timestamp": "2026-11-28T19:28:23.999Z",
+  "updatedAt": "2026-11-28T19:32:00.055Z"
+}

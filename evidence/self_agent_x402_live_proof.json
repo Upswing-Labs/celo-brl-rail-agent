@@ -1,0 +1,76 @@
+{
+  "mode": "LIVE_CONFIRMED",
+  "track": "Track 3 — Verified Agent Payments (Self Agent ID + Celo Native x402)",
+  "chainId": 42220,
+  "network": "eip155:42220",
+  "targetUrl": "https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/verified-fx-quote?amountUsd=100",
+  "attributionTag": "celo_3eb0fab28eb0",
+  "step1UnverifiedGate": {
+    "httpStatus": 403,
+    "access": "DENIED_UNVERIFIED_AGENT",
+    "error": "self_agent_headers_missing",
+    "verifiedBlocked": true
+  },
+  "step2VerifiedDiscountChallenge": {
+    "httpStatus": 402,
+    "selfAgentVerified": "true",
+    "selfAgentId": "231",
+    "discountApplied": "60%",
+    "discountedUsdtAtomic": "2000",
+    "discountedUsdtHuman": 0.002,
+    "standardUsdtHuman": 0.005
+  },
+  "step3LiveX402Settlement": {
+    "httpStatus": 200,
+    "payerSelfAgentAddress": "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+    "payToMerchantWallet": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+    "asset": "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+    "amountAtomic": "2000",
+    "amountUsd": 0.002,
+    "txHash": "0xa31c6d467146f22b2b568a20cdb896ee71f734003a8f0a077a777b0ac59e734f",
+    "celoscanTxUrl": "https://celoscan.io/tx/0xa31c6d467146f22b2b568a20cdb896ee71f734003a8f0a077a777b0ac59e734f",
+    "blockNumber": 83992374,
+    "facilitator": "https://api.x402.celo.org",
+    "selfIdentity": {
+      "verified": true,
+      "agentId": "231",
+      "agentAddress": "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+      "nullifier": "16832540169704407670916598433123492475089331874431599541210324827239590562996",
+      "agentCountForHuman": "1",
+      "proofExpiresAt": "2027-11-27T19:20:54.000Z",
+      "proofProvider": "0x4b036aFD959B457A208F676cf44Ea3ef73Ea3E3d",
+      "judgeVerifyUrl": "https://agent-api.self.xyz/api/agent/info/42220/231"
+    },
+    "humanQuota": {
+      "allowed": true,
+      "sharedAcrossHumanAgents": true,
+      "dailyLimit": 3,
+      "used": 1,
+      "remaining": 2,
+      "dayUtc": "2026-11-28",
+      "nullifier": "16832540169704407670916598433123492475089331874431599541210324827239590562996",
+      "agentsSeenToday": [
+        "231:0xb2861B3C39B36174956415Ff12c0419cC072D0a0"
+      ]
+    },
+    "corridorQuoteSummary": {
+      "corridorSource": "live_textile_rfq",
+      "amountUsd": 100,
+      "textileRateBrlPerUsd": 5.636056,
+      "estimatedNetWbrl": 563.605575,
+      "savingsBrlVsLegacyWire": 25.1
+    },
+    "paymentReceipt": {
+      "success": true,
+      "transaction": "0xa31c6d467146f22b2b568a20cdb896ee71f734003a8f0a077a777b0ac59e734f",
+      "network": "eip155:42220",
+      "payer": "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+      "payTo": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+      "asset": "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+      "amount": "2000",
+      "blockNumber": 83992374,
+      "attributionTag": "celo_3eb0fab28eb0"
+    }
+  },
+  "timestamp": "2026-11-28T19:12:10.778Z"
+}

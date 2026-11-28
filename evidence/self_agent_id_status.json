@@ -24,6 +24,6 @@
   },
   "selfApiInfo": null,
   "judgeVerifyUrl": "https://agent-api.self.xyz/api/agent/info/42220/<agentId>",
-  "nextRegistrationCli": "npx -p @selfxyz/agent-sdk self-agent register init --network mainnet --mode linked --human-address 0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0 --minimum-age 18 --ofac --out .self-mainnet-session.json",
-  "timestamp": "2026-11-27T03:52:01.013Z"
+  "nextRegistrationCli": "npx --no-install self-agent register init --mode linked --human-address 0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0 --network mainnet --minimum-age 18 --ofac --out .self/mainnet-session.json",
+  "timestamp": "2026-11-28T19:33:43.597Z"
 }

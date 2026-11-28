@@ -1,0 +1,28 @@
+{
+  "mode": "LIVE_CONFIRMED",
+  "chainId": 42220,
+  "pair": "usdt-wbrl",
+  "rfqId": "rfq_3czgeMaYAWuWctpx",
+  "taker": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+  "reactor": "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3",
+  "takerPaysAtomic": "1100000",
+  "buyAmountAtomic": "6194168864814181298",
+  "approvalTxHashes": [
+    "0x9c481db289a8132d5ef88a4c7664824fa80c2627feff383656a49ea8285a6924"
+  ],
+  "swapTxHash": "0x3eefef659ce588a92c4ab341b87e786e95dd3aa78878e6d001dc5d6283614e45",
+  "blockNumber": "83991644",
+  "celoscanUrl": "https://celoscan.io/tx/0x3eefef659ce588a92c4ab341b87e786e95dd3aa78878e6d001dc5d6283614e45",
+  "attributionVerification": {
+    "verified": true,
+    "expectedTag": "celo_3eb0fab28eb0",
+    "codes": [
+      "upswing_brlrail",
+      "celo_3eb0fab28eb0"
+    ],
+    "schemaId": 0,
+    "sender": null,
+    "method": "@celo/attribution-tags:verifyTx"
+  },
+  "timestamp": "2026-11-28T19:00:07.077Z"
+}
