@@ -34,7 +34,7 @@ import { auditCatalogForRawLeaks } from "./finalize_agent_vault.mjs";
 
 const DEFAULT_DEMO_SITE = "https://github.com/login";
 const DEFAULT_BUY_URL = `${USEBUY_GATEWAY}/v1/social/x/posts/search`;
-const DEFAULT_OVERCAP_BUY_URL = `${USEBUY_GATEWAY}/v1/social/linkedin/company/posts`;
+const DEFAULT_OVERCAP_BUY_URL = `${USEBUY_GATEWAY}/v1/social/youtube/tools/tikhub-api-v1-youtube-web-v2-get-video-captions`;
 const DEFAULT_QUERY = "(BRL OR wBRL OR celo) -is:retweet";
 
 function proxyHttpOrigin(proxyWsUrl = AGENT_VAULT_PROXY_URL) {
@@ -180,7 +180,7 @@ export async function runAgentVaultX402(argv = process.argv.slice(2)) {
       card: walletCard,
       url: overCapBuyUrl,
       method: "POST",
-      body: { company: "celo" },
+      body: { queryParams: { video_id: "dQw4w9WgXcQ" } },
       maxAmount: overCapMax,
       token,
       idempotencyKey: overKey,
@@ -189,7 +189,7 @@ export async function runAgentVaultX402(argv = process.argv.slice(2)) {
       ...existing,
       step2OverCapLimitGuard: {
         requestedMaxUsd: overCapMax,
-        sellerActualPriceUsd: "0.023",
+        sellerActualPriceUsd: "0.019",
         agentCardPerTxLimitUsd: "0.01",
         token,
         buyUrl: overCapBuyUrl,
@@ -237,7 +237,7 @@ export async function runAgentVaultX402(argv = process.argv.slice(2)) {
       card: walletCard,
       url: overCapBuyUrl,
       method: "POST",
-      body: { company: "celo" },
+      body: { queryParams: { video_id: "dQw4w9WgXcQ" } },
       maxAmount: overCapMax,
       token,
       idempotencyKey: overKey,

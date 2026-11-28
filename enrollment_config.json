@@ -68,7 +68,16 @@
     "track4_agent_vault_x402": {
       "wallet_handle": "av_wallet_37qq8",
       "zero_raw_leaks_confirmed": true,
+      "proxied_login_site": "https://github.com/login",
+      "proxied_login_filled_kinds": [
+        "login_username",
+        "login_password"
+      ],
+      "post_fill_snapshot_blocked_code": "sensitive_data_blocked",
       "owner_approved_x402_tx": "0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede",
+      "over_cap_http_status": 403,
+      "over_cap_error_code": "limit_reached",
+      "over_cap_limit_reason": "per_txn",
       "over_cap_halted_zero_spend": true
     }
   }

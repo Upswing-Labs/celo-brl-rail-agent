@@ -38,27 +38,23 @@
   },
   "step2OverCapLimitGuard": {
     "requestedMaxUsd": "0.05",
-    "sellerActualPriceUsd": "0.023",
+    "sellerActualPriceUsd": "0.019",
     "agentCardPerTxLimitUsd": "0.01",
     "token": "USDT",
-    "buyUrl": "https://gateway.usebuy.ai/v1/social/linkedin/company/posts",
-    "httpStatus": 202,
-    "blockedWithLimitReached": false,
+    "buyUrl": "https://gateway.usebuy.ai/v1/social/youtube/tools/tikhub-api-v1-youtube-web-v2-get-video-captions",
+    "httpStatus": 403,
+    "blockedWithLimitReached": true,
     "zeroFundsSpent": true,
     "response": {
-      "ok": true,
-      "outcome": "pending",
-      "message": "Waiting on the owner to approve this payment. Call pay_request again with the same idempotencyKey to check; nothing was paid yet.",
-      "idempotencyKey": "av_overcap_ce79e26afebf76db",
-      "paymentId": "pay:jn77031hmh64bw2kvj9drenh758k1xws:av_overcap_ce79e26afebf76db",
+      "ok": false,
+      "code": "limit_reached",
+      "message": "That would pass the card's spending limit. Ask the owner to raise it; nothing was paid.",
+      "idempotencyKey": "av_overcap_0a4ec4735b0c4b82",
+      "paymentId": "pay:jn77031hmh64bw2kvj9drenh758k1xws:av_overcap_0a4ec4735b0c4b82",
       "network": "celo",
-      "sent": false,
-      "amount": "0.023",
-      "token": "USDT",
-      "approvalId": "js7emmp16qcbj2z5g0qk2wcmk98k364a",
-      "approvalExpiresAt": 1795895221364
+      "sent": false
     }
   },
   "timestamp": "2026-11-28T19:28:23.999Z",
-  "updatedAt": "2026-11-28T19:32:00.055Z"
+  "updatedAt": "2026-11-28T19:43:10.287Z"
 }

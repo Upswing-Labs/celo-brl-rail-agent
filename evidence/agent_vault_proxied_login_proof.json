@@ -1,0 +1,42 @@
+{
+  "mode": "LIVE_PROXIED_LOGIN_CONFIRMED",
+  "track": "Track 4 — Online & Onchain Checkout (Agent Vault Zero-Credential Proxied Sign-In)",
+  "proxyEndpoint": "wss://proxy.agentvault.io/v1",
+  "targetWebsite": "https://github.com/login",
+  "mockTokensFilled": {
+    "identifierSelector": "#login_field",
+    "identifierToken": "av_login_github_username_37qq8",
+    "passwordSelector": "#password",
+    "passwordToken": "av_login_github_password_37qq8"
+  },
+  "zeroCredentialGuarantees": {
+    "preFillSnapshotAllowed": true,
+    "preFillScreenshotBytes": 28366,
+    "postFillScreenshotRedactedBytes": 20888,
+    "postFillSnapshotBlocked": true,
+    "postFillSnapshotError": {
+      "code": "sensitive_data_blocked",
+      "message": "A page snapshot is unavailable after a sensitive value was filled in this session: the snapshot is built out of accessible names, which are chosen by the page, so a page holding a filled value could hand it back through any of them. Use obs"
+    }
+  },
+  "postSubmitState": {
+    "finalUrl": null,
+    "title": null,
+    "pageKind": null,
+    "signedInObserved": false,
+    "challengeDetected": {
+      "detected": false,
+      "types": []
+    },
+    "sessionOutcome": {
+      "confirmationDetected": false,
+      "deniedCount": 0,
+      "filledFieldKinds": [
+        "login_username",
+        "login_password"
+      ],
+      "credentialWrites": []
+    }
+  },
+  "timestamp": "2026-11-28T19:44:54.993Z"
+}

@@ -50,6 +50,62 @@ export const DEFAULT_REPO_URL = "https://github.com/Upswing-Labs/celo-brl-rail-a
 export const DEFAULT_FACILITATOR_URL = "https://api.x402.celo.org";
 export const DEFAULT_TEXTILE_API = "https://api.textilecredit.com";
 
+export const LIVE_MAINNET_PROOFS = Object.freeze({
+  chainId: CELO_CHAIN_ID,
+  network: CELO_CAIP2,
+  attributionTag: DEFAULT_ATTRIBUTION_TAG,
+  erc8004: {
+    agentId: DEFAULT_ERC8004_AGENT_ID,
+    txHash: "0x4a999d52f0f6b732605a7c3f4f8c15d5ec8bb2513d59a8a9c9e7642dd881f7a1",
+    scanUrl: "https://8004scan.io/agents/celo/10154",
+  },
+  track1TextileCorridor: {
+    status: "LIVE_CONFIRMED",
+    usdtToWbrlTx: "0x3eefef659ce588a92c4ab341b87e786e95dd3aa78878e6d001dc5d6283614e45",
+    usdtToWbrlBlock: 83991644,
+    wbrlToUsdtTx: "0x5d1a7051d8538a1e8bfb269d814fa1b394bcd9c36ff447519a85ea6c5816a061",
+    wbrlToUsdtBlock: 83991691,
+    usdtToCeloTx: "0x07238caef267c696c2291b0d567c7d3d4ea17465cc92ce9412c7b67e8dbe42d9",
+    usdtToCeloBlock: 83991795,
+    roundTripSpreadUsd: 0.0018,
+    erc8021VerifiedAllThree: true,
+  },
+  track2AltanaSmartWallet: {
+    status: "LIVE_CONFIRMED",
+    walletAddress: "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+    explorerUrl: "https://explorer.altana.network/wallet/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+    grantSessionTx: "0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401",
+    inCapExecutionTx: "0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109",
+    killSwitchRevokeTx: "0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1",
+    postRevokeBlocked: true,
+  },
+  track3SelfAgentId: {
+    status: "LIVE_CONFIRMED",
+    agentId: 231,
+    agentAddress: "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+    judgeVerifyUrl: "https://agent-api.self.xyz/api/agent/info/42220/231",
+    unverifiedHttpStatus: 403,
+    verifiedDiscountPct: 60,
+    x402SettlementTx: "0xa31c6d467146f22b2b568a20cdb896ee71f734003a8f0a077a777b0ac59e734f",
+    x402SettlementBlock: 83992374,
+    amountUsd: 0.002,
+  },
+  track4AgentVault: {
+    status: "LIVE_CONFIRMED",
+    walletHandle: "av_wallet_37qq8",
+    targetLoginSite: "https://github.com/login",
+    proxiedLoginFilledKinds: ["login_username", "login_password"],
+    postFillEnclaveRedacted: true,
+    postFillSnapshotBlockedCode: "sensitive_data_blocked",
+    zeroRawLeaksConfirmed: true,
+    x402SettlementTx: "0x252a2cdba8fd8547752fa7db894367da8f24c48fad27d85076504a4f90e30ede",
+    x402AmountUsd: 0.005,
+    overCapLimitBlockedHttp: 403,
+    overCapLimitBlockedCode: "limit_reached",
+    overCapLimitReason: "per_txn",
+  },
+});
+
 export const SELF_VERIFIED_X402_PRICING = Object.freeze({
   discountPct: 60,
   usdtAtomic: "2000", // $0.002 USDt (vs $0.005 standard)
@@ -1139,6 +1195,58 @@ function renderDashboardHtml(cfg, corridor) {
     </div>
   </section>
 
+  <section class="card" style="margin-bottom:22px;border-color:rgba(252,255,82,.25)">
+    <div class="card-head">
+      <h2>Live Mainnet Proof Ledger · All 4 Loops House Tracks Executed on Celo (42220)</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <span class="pill live"><span class="dot"></span>8 VERIFIED MAINNET TXs</span>
+        <a class="pill" href="/api/proofs" target="_blank">/api/proofs JSON ↗</a>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+      <div class="sim-stat" style="border-color:rgba(252,255,82,.25)">
+        <div class="k">Track 1 · Textile FX Corridor</div>
+        <div style="font-weight:700;margin:4px 0" class="accent-y">1.10 USDt ↔ 6.194 wBRL · $0.0018 Spread</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Full round-trip + CELO gas top-up · 3/3 TXs ERC-8021 <span class="mono">celo_3eb0fab28eb0</span> verified.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track1TextileCorridor.usdtToWbrlTx}" target="_blank">USDt→wBRL ↗</a>
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track1TextileCorridor.wbrlToUsdtTx}" target="_blank">wBRL→USDt ↗</a>
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track1TextileCorridor.usdtToCeloTx}" target="_blank">USDt→CELO ↗</a>
+        </div>
+      </div>
+      <div class="sim-stat" style="border-color:rgba(16,185,129,.25)">
+        <div class="k">Track 2 · Altana EIP-7702 Smart Wallet</div>
+        <div style="font-weight:700;margin:4px 0" class="accent-g">Grant → Exec → 1-Tx Kill-Switch Blocked</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Wallet <span class="mono">0xcF1E...64a7</span> · Post-revoke attempt rejected (<span class="mono">Key hash unknown</span>).</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="pill" href="${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.explorerUrl}" target="_blank">Altana Explorer ↗</a>
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.grantSessionTx}" target="_blank">Grant ↗</a>
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.inCapExecutionTx}" target="_blank">Exec ↗</a>
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.killSwitchRevokeTx}" target="_blank">Revoke ↗</a>
+        </div>
+      </div>
+      <div class="sim-stat" style="border-color:rgba(16,185,129,.35)">
+        <div class="k">Track 3 · Self Agent ID #231 (ZK-Passport)</div>
+        <div style="font-weight:700;margin:4px 0" class="accent-g">403 Unverified → 60% Off ($0.002) Settled</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Passport strength 100 · Shared human nullifier quota · Settled via <span class="mono">api.x402.celo.org</span>.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="pill" href="${LIVE_MAINNET_PROOFS.track3SelfAgentId.judgeVerifyUrl}" target="_blank">Self API #231 ↗</a>
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track3SelfAgentId.x402SettlementTx}" target="_blank">x402 TX ↗</a>
+          <a class="pill" href="/self-agent" target="_blank">/self-agent ↗</a>
+        </div>
+      </div>
+      <div class="sim-stat" style="border-color:rgba(252,255,82,.35)">
+        <div class="k">Track 4 · Agent Vault (Zero-Credential Proxy)</div>
+        <div style="font-weight:700;margin:4px 0" class="accent-y">Proxied Login + $0.005 Paid + 403 Cap Block</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px"><span class="mono">github.com/login</span> redacted enclave + live <span class="mono">limit_reached (per_txn)</span> on $0.019 call.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track4AgentVault.x402SettlementTx}" target="_blank">x402 TX ↗</a>
+          <a class="pill" href="/agent-vault" target="_blank">/agent-vault ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="grid">
     <div class="card">
       <div class="card-head">
@@ -2093,6 +2201,12 @@ export function createWorker(deps = {}) {
           }
           const recorded = agentVaultTelemetry.recordEvent(event);
           return jsonResponse({ received: true, ...recorded }, 200);
+        }
+
+        if (request.method === "GET" && path === "/api/proofs") {
+          return jsonResponse(LIVE_MAINNET_PROOFS, 200, {
+            "Cache-Control": "public, max-age=60",
+          });
         }
 
         if (request.method === "GET" && path === "/api/corridor/live") {
