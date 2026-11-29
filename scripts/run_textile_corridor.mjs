@@ -1,21 +1,27 @@
 #!/usr/bin/env node
 /**
  * Upswing BRL-Rail Textile FX Corridor Executor (Celo Mainnet 42220)
- * Supports `usdt-wbrl` (default, min 1.00 USDt / 1.05 round-trip) and `usdt-celo` (min 0.10 USDt).
+ * Supports `usdt-wbrl` (min 1.00 USDt / 1.05 round-trip), `wbrl-usdt`, and `usdt-celo` (min 0.10 USDt),
+ * plus optional post-swap ERC-8021 tagged payout to an independent external recipient (`--recipient`).
  *
  * Security & Attribution Guarantees:
- * - Zero-Ruin Spend Guard: checks max USDt cap, min Textile floor, max spread bps, and reactor allowlist
- *   (BOTH LimitOrderReactor 0xa9AA...35b3 AND VaultOrderExecutor 0x01b0...42e2).
+ * - Zero-Ruin Spend Guard: checks max USDt cap, min Textile floor, strict `quote.reactor === txSwap.to`
+ *   parity against allowlisted Textile reactors (`LimitOrderReactor` & `VaultOrderExecutor`), AND strict
+ *   approval target (`sellToken`) + decoded `approve(address,uint256)` spender/amount validation.
+ * - Independent Payout Guard: `--recipient` rejects zero-address and self-transfer (`recipient === sender`).
  * - USDT Non-Zero Allowance Reset: resets non-zero allowance to 0 before approving takerPays.
- * - ERC-8021 Single-Tag Hygiene: sets Textile `includeAttribution: false` and appends our exact
- *   Loops House tag (`celo_3eb0fab28eb0`) so double-tagging never occurs.
- * - Safe DRY-RUN by default. Pass `--live` to execute on Celo Mainnet.
+ * - ERC-8021 Hygiene: sends `includeAttribution: false`, inspects Textile's returned `txSwap.data` for any
+ *   upstream suffix, appends `["upswing_brlrail", "celo_3eb0fab28eb0"]` cleanly without double-tagging,
+ *   and derives `mode` strictly from the mined receipt + `@celo/attribution-tags:verifyTx`.
+ * - Non-Destructive Runs: DRY-RUN prints JSON without mutating `evidence/` unless `--write-dry-run` is set;
+ *   `--live` writes timestamped runs to `evidence/runs/` unless `--overwrite-evidence` is explicitly set.
  */
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import {
   AGENT_WALLET_ADDRESS,
   ALLOWLISTED_TEXTILE_REACTORS,
+  ALLOWLISTED_TEXTILE_SPENDERS,
   ATTRIBUTION_CODES,
   ATTRIBUTION_TAG,
   CELO_CHAIN_ID,
@@ -26,7 +32,11 @@ import {
   parseCliArgs,
   writeEvidence,
 } from "./lib/config.mjs";
-import { appendAttributionTag, verifyTransactionAttribution } from "./lib/attribution.mjs";
+import {
+  appendAttributionTag,
+  decodeAttributionSuffix,
+  verifyTransactionAttribution,
+} from "./lib/attribution.mjs";
 
 const PAIRS = Object.freeze({
   "usdt-wbrl": {
@@ -86,7 +96,157 @@ const ERC20_ABI = [
     inputs: [{ name: "account", type: "address" }],
     outputs: [{ type: "uint256" }],
   },
+  {
+    name: "transfer",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "to", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ type: "bool" }],
+  },
 ];
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const ERC20_APPROVE_SELECTOR = "0x095ea7b3";
+
+function isValidAddress(addr) {
+  return typeof addr === "string" && /^0x[0-9a-fA-F]{40}$/.test(addr.trim());
+}
+
+/**
+ * Validates that an optional external payout recipient is a valid non-zero EVM address
+ * distinct from the sender/taker wallet (blocks self-transfers).
+ */
+export function validateIndependentRecipient({ recipient, sender }) {
+  if (!isValidAddress(recipient)) {
+    throw new Error(`Spend Guard BLOCK: invalid --recipient address "${recipient}".`);
+  }
+  const normalizedRecipient = recipient.trim().toLowerCase();
+  if (normalizedRecipient === ZERO_ADDRESS) {
+    throw new Error("Spend Guard BLOCK: --recipient cannot be the zero address.");
+  }
+  if (isValidAddress(sender) && normalizedRecipient === sender.trim().toLowerCase()) {
+    throw new Error(
+      `Spend Guard BLOCK: independent recipient (${recipient}) must differ from taker/sender wallet (${sender}).`
+    );
+  }
+  return recipient.trim();
+}
+
+/**
+ * Strictly validates Textile RFQ execution targets BEFORE signing or broadcasting:
+ * 1. `txSwap.to` must be a valid allowlisted Textile reactor.
+ * 2. If `quote.reactor` is present, it MUST exactly equal `txSwap.to`.
+ * 3. `spender` (`quote.spender || txSwap.to`) MUST be in `ALLOWLISTED_TEXTILE_SPENDERS`.
+ * 4. If `txApproval` is returned, `txApproval.to` MUST equal `sellToken`, selector MUST be
+ *    ERC-20 `approve(address,uint256)` (`0x095ea7b3`), decoded spender MUST match `spender`
+ *    and be allowlisted, and decoded amount MUST not exceed `maxCapAtomic`.
+ * 5. `takerPays` MUST not exceed `maxCapAtomic` and `expiresAt` MUST leave >=5s buffer.
+ */
+export function validateTextileExecutionPlan({
+  quote = {},
+  txSwap,
+  txApproval = null,
+  sellToken,
+  maxCapAtomic,
+  fallbackSellAtomic = 0n,
+  nowMs = Date.now(),
+}) {
+  if (!txSwap || !isValidAddress(txSwap.to) || typeof txSwap.data !== "string" || !txSwap.data.startsWith("0x")) {
+    throw new Error("Spend Guard BLOCK: Textile RFQ response missing valid transactions.swap payload.");
+  }
+  const txSwapTo = txSwap.to.trim().toLowerCase();
+  if (!ALLOWLISTED_TEXTILE_REACTORS.has(txSwapTo)) {
+    throw new Error(`Spend Guard BLOCK: txSwap.to (${txSwap.to}) is not an allowlisted Textile reactor.`);
+  }
+  if (quote.reactor !== undefined && quote.reactor !== null && String(quote.reactor).trim() !== "") {
+    if (!isValidAddress(String(quote.reactor))) {
+      throw new Error(`Spend Guard BLOCK: invalid quote.reactor address "${quote.reactor}".`);
+    }
+    const quoteReactor = String(quote.reactor).trim().toLowerCase();
+    if (quoteReactor !== txSwapTo) {
+      throw new Error(
+        `Spend Guard BLOCK: reactor mismatch — quote.reactor (${quote.reactor}) !== txSwap.to (${txSwap.to}).`
+      );
+    }
+  }
+
+  const rawSpender = quote.spender ? String(quote.spender).trim() : txSwap.to.trim();
+  if (!isValidAddress(rawSpender)) {
+    throw new Error(`Spend Guard BLOCK: invalid approval spender address "${rawSpender}".`);
+  }
+  const spender = rawSpender.toLowerCase();
+  if (!ALLOWLISTED_TEXTILE_SPENDERS.has(spender)) {
+    throw new Error(`Spend Guard BLOCK: approval spender (${rawSpender}) is not allowlisted.`);
+  }
+
+  const takerPays = BigInt(quote.takerPays ?? quote.sellAmount ?? fallbackSellAtomic);
+  if (takerPays > maxCapAtomic) {
+    throw new Error(`Spend Guard BLOCK: quote.takerPays (${takerPays}) exceeds cap (${maxCapAtomic}).`);
+  }
+  if (quote.expiresAt && nowMs >= Date.parse(quote.expiresAt) - 5_000) {
+    throw new Error(`Quote expired or too close to expiry: ${quote.expiresAt}`);
+  }
+
+  const normalizedSellToken = String(sellToken || "").trim().toLowerCase();
+  if (!isValidAddress(normalizedSellToken)) {
+    throw new Error(`Spend Guard BLOCK: invalid sellToken address "${sellToken}".`);
+  }
+
+  let validatedApproval = null;
+  if (txApproval) {
+    if (!isValidAddress(txApproval.to)) {
+      throw new Error(`Spend Guard BLOCK: invalid txApproval.to "${txApproval.to}".`);
+    }
+    if (txApproval.to.trim().toLowerCase() !== normalizedSellToken) {
+      throw new Error(
+        `Spend Guard BLOCK: txApproval.to (${txApproval.to}) !== sellToken (${sellToken}).`
+      );
+    }
+    if (txApproval.data !== undefined && txApproval.data !== null) {
+      const hex = String(txApproval.data).trim().toLowerCase();
+      if (!/^0x[0-9a-f]{136}$/.test(hex) || !hex.startsWith(ERC20_APPROVE_SELECTOR)) {
+        throw new Error(
+          `Spend Guard BLOCK: txApproval.data is not standard ERC-20 approve(address,uint256).`
+        );
+      }
+      const decodedSpender = `0x${hex.slice(34, 74)}`;
+      const decodedAmount = BigInt(`0x${hex.slice(74, 138)}`);
+      if (!ALLOWLISTED_TEXTILE_SPENDERS.has(decodedSpender) || decodedSpender !== spender) {
+        throw new Error(
+          `Spend Guard BLOCK: txApproval spender (${decodedSpender}) mismatch or not allowlisted (expected ${spender}).`
+        );
+      }
+      if (decodedAmount > maxCapAtomic) {
+        throw new Error(
+          `Spend Guard BLOCK: txApproval amount (${decodedAmount}) exceeds cap (${maxCapAtomic}).`
+        );
+      }
+      validatedApproval = {
+        to: sellToken,
+        spender: rawSpender,
+        amountAtomic: decodedAmount,
+        data: txApproval.data,
+      };
+    } else {
+      validatedApproval = { to: sellToken, spender: rawSpender, amountAtomic: takerPays, data: null };
+    }
+  }
+
+  const upstreamDecoded = decodeAttributionSuffix(txSwap.data);
+  return {
+    reactor: txSwap.to.trim(),
+    txSwapTo: txSwap.to.trim(),
+    spender: rawSpender,
+    takerPays,
+    approveTarget: sellToken,
+    validatedApproval,
+    textileReturnedSuffix: Boolean(upstreamDecoded),
+    textileReturnedCodes: upstreamDecoded?.codes || [],
+  };
+}
 
 function parseDecimalToAtomic(amountStr, decimals) {
   const cleaned = String(amountStr).trim();
@@ -125,7 +285,7 @@ async function fetchJsonWithTimeout(url, init = {}, timeoutMs = 15_000) {
 }
 
 export async function runTextileCorridor(argv = process.argv.slice(2)) {
-  const { options, isLive } = parseCliArgs(argv);
+  const { flags, options, isLive } = parseCliArgs(argv);
   const pairKey = (options.pair || "usdt-wbrl").toLowerCase();
   const pair = PAIRS[pairKey];
   if (!pair) {
@@ -136,16 +296,21 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
   const maxCapUsd = Number(options["max-usd"] || "5.0");
   const maxSlippageBps = Number(options["max-slippage-bps"] || "150");
   const sellAtomic = parseDecimalToAtomic(amountHuman, pair.sellDecimals);
+  const rawRecipient = options.recipient ? String(options.recipient).trim() : null;
+  const payoutAmountHuman = options["payout-amount"] ? String(options["payout-amount"]).trim() : null;
 
   // Zero-Ruin Spend Guard Pre-Flight
   const amountNum = Number(amountHuman);
   if (sellAtomic < pair.minSellAtomic) {
     throw new Error(
-      `Spend Guard BLOCK: ${amountHuman} USDt is below Textile FX minimum floor (${formatAtomic(pair.minSellAtomic, pair.sellDecimals, 2)} USDt) for ${pair.label}.`
+      `Spend Guard BLOCK: ${amountHuman} is below Textile FX minimum floor (${formatAtomic(pair.minSellAtomic, pair.sellDecimals, 2)}) for ${pair.label}.`
     );
   }
   if (amountNum > maxCapUsd) {
-    throw new Error(`Spend Guard BLOCK: ${amountHuman} USDt exceeds --max-usd cap ($${maxCapUsd} USDt).`);
+    throw new Error(`Spend Guard BLOCK: ${amountHuman} exceeds --max-usd cap ($${maxCapUsd}).`);
+  }
+  if (rawRecipient && !isLive) {
+    validateIndependentRecipient({ recipient: rawRecipient, sender: AGENT_WALLET_ADDRESS });
   }
 
   // 1. Fetch live Textile RFQ orderbook levels
@@ -212,6 +377,14 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
       sellAmountAtomic: sellAtomic.toString(),
       indicativeBuyHuman: formatAtomic(indicativeBuyAtomic, pair.buyDecimals, 6),
       indicativeBuyAtomic: String(indicativeBuyAtomic),
+      independentPayoutPlan: rawRecipient
+        ? {
+            recipient: rawRecipient,
+            token: pair.buyToken,
+            payoutAmountHuman: payoutAmountHuman || formatAtomic(indicativeBuyAtomic, pair.buyDecimals, 6),
+            erc8021Tagged: true,
+          }
+        : null,
       textileLiveBounds: {
         minSellHuman: formatAtomic(livePair.minSellAmount, pair.sellDecimals, 4),
         maxSellHuman: formatAtomic(livePair.maxSellAmount, pair.sellDecimals, 2),
@@ -221,16 +394,20 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
         maxCapUsd,
         maxSlippageBps,
         allowlistedReactors: Array.from(ALLOWLISTED_TEXTILE_REACTORS),
+        allowlistedSpenders: Array.from(ALLOWLISTED_TEXTILE_SPENDERS),
         includeAttributionFlag: false,
         appendedAttributionTag: ATTRIBUTION_TAG,
+        erc8021Codes: Array.from(ATTRIBUTION_CODES),
         erc8021SuffixPreview: taggedPreview.suffix,
       },
       nextLiveCommand:
-        `CELO_AGENT_KEY_FILE=<path-to-key.json> TEXTILE_API_KEY=<tx_live_...> node scripts/run_textile_corridor.mjs --pair ${pairKey} --amount ${amountHuman} --live`,
+        `CELO_AGENT_KEY_FILE=<path-to-key.json> node scripts/run_textile_corridor.mjs --pair ${pairKey} --amount ${amountHuman}${rawRecipient ? ` --recipient ${rawRecipient}` : ""} --live`,
       timestamp: new Date().toISOString(),
     };
-    const evidenceFile = writeEvidence(`textile_corridor_${pairKey}_dryrun.json`, dryReport);
-    dryReport.evidenceFile = evidenceFile;
+    if (flags.has("write-dry-run")) {
+      const evidenceFile = writeEvidence(`runs/textile_corridor_${pairKey}_dryrun.json`, dryReport);
+      dryReport.evidenceFile = evidenceFile;
+    }
     console.log(JSON.stringify(dryReport, null, 2));
     return dryReport;
   }
@@ -242,6 +419,9 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
 
   const { privateKey } = loadAgentPrivateKey({ required: true });
   const account = privateKeyToAccount(privateKey);
+  const validatedRecipient = rawRecipient
+    ? validateIndependentRecipient({ recipient: rawRecipient, sender: account.address })
+    : null;
   const publicClient = createPublicClient({ chain: celo, transport: http(CELO_RPC_URL) });
   const walletClient = createWalletClient({ account, chain: celo, transport: http(CELO_RPC_URL) });
 
@@ -253,7 +433,7 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
   });
   if (sellBalance < sellAtomic) {
     throw new Error(
-      `Insufficient USDt balance on ${account.address}: have ${formatAtomic(sellBalance, pair.sellDecimals, 6)}, need ${amountHuman}.`
+      `Insufficient sell-token balance on ${account.address}: have ${formatAtomic(sellBalance, pair.sellDecimals, 6)}, need ${amountHuman}.`
     );
   }
 
@@ -270,8 +450,9 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
     buyToken: pair.buyToken,
     sellAmount: sellAtomic.toString(),
     taker: account.address,
-    includeAttribution: false, // CRITICAL: prevent double-tagging with our ERC-8021 suffix!
+    includeAttribution: false, // Request raw calldata so we append our ERC-8021 suffix cleanly once
   };
+  const authMode = textileKey ? "api_key" : "eip191_taker_proof";
   if (textileKey) {
     rfqHeaders.Authorization = `Bearer ${textileKey}`;
   } else {
@@ -314,23 +495,22 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
   const quote = rfqData.quote || rfqData;
   const txSwap = rfqData.transactions?.swap || quote.transactions?.swap;
   const txApproval = rfqData.transactions?.approval || quote.transactions?.approval;
-  const reactor = String(quote.reactor || txSwap?.to || "").toLowerCase();
-
-  // Strict Zero-Ruin Reactor Allowlist Check
-  if (!ALLOWLISTED_TEXTILE_REACTORS.has(reactor)) {
-    throw new Error(`Spend Guard BLOCK: Textile returned unallowlisted reactor ${reactor}`);
-  }
-  const takerPays = BigInt(quote.takerPays || quote.sellAmount || sellAtomic);
   const maxCapAtomic = parseDecimalToAtomic(String(maxCapUsd), pair.sellDecimals);
-  if (takerPays > maxCapAtomic) {
-    throw new Error(`Spend Guard BLOCK: quote.takerPays (${takerPays}) exceeds cap (${maxCapAtomic}).`);
-  }
-  if (quote.expiresAt && Date.now() >= Date.parse(quote.expiresAt) - 5_000) {
-    throw new Error(`Quote expired or too close to expiry: ${quote.expiresAt}`);
-  }
+
+  // Strict Zero-Ruin Reactor, Spender, Approval Target & Cap Verification
+  const executionPlan = validateTextileExecutionPlan({
+    quote,
+    txSwap,
+    txApproval,
+    sellToken: pair.sellToken,
+    maxCapAtomic,
+    fallbackSellAtomic: sellAtomic,
+  });
+  const { spender, takerPays, approveTarget, validatedApproval } = executionPlan;
+  const rfqResponseIncludeAttribution =
+    rfqData.includeAttribution ?? quote.includeAttribution ?? null;
 
   // 4. Exact ERC-20 allowance check & non-zero reset to 0 before approving takerPays
-  const spender = quote.spender || txSwap.to;
   const currentAllowance = await publicClient.readContract({
     address: pair.sellToken,
     abi: ERC20_ABI,
@@ -348,16 +528,19 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
       });
       const taggedReset = await appendAttributionTag(resetData, ATTRIBUTION_CODES);
       const resetHash = await walletClient.sendTransaction({
-        to: pair.sellToken,
+        to: approveTarget,
         data: taggedReset.taggedData,
         value: 0n,
       });
-      await publicClient.waitForTransactionReceipt({ hash: resetHash });
+      const resetReceipt = await publicClient.waitForTransactionReceipt({ hash: resetHash });
+      if (resetReceipt.status !== "success") {
+        throw new Error(`ERC-20 allowance reset reverted onchain: ${resetHash}`);
+      }
       approvalTxHashes.push(resetHash);
     }
 
     const approveData =
-      txApproval?.data ||
+      validatedApproval?.data ||
       encodeFunctionData({
         abi: ERC20_ABI,
         functionName: "approve",
@@ -365,18 +548,30 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
       });
     const taggedApprove = await appendAttributionTag(approveData, ATTRIBUTION_CODES);
     const approveHash = await walletClient.sendTransaction({
-      to: txApproval?.to || pair.sellToken,
+      to: approveTarget,
       data: taggedApprove.taggedData,
       value: 0n,
     });
-    await publicClient.waitForTransactionReceipt({ hash: approveHash });
+    const approveReceipt = await publicClient.waitForTransactionReceipt({ hash: approveHash });
+    if (approveReceipt.status !== "success") {
+      throw new Error(`ERC-20 approve reverted onchain: ${approveHash}`);
+    }
     approvalTxHashes.push(approveHash);
   }
 
-  // 5. Execute Textile swap verbatim with our sole ERC-8021 suffix (`celo_3eb0fab28eb0`)
+  // 5. Execute Textile swap verbatim with our single ERC-8021 Schema 0 suffix
+  const buyBalanceBefore = validatedRecipient
+    ? await publicClient.readContract({
+        address: pair.buyToken,
+        abi: ERC20_ABI,
+        functionName: "balanceOf",
+        args: [account.address],
+      })
+    : 0n;
+
   const taggedSwap = await appendAttributionTag(txSwap.data, ATTRIBUTION_CODES);
   const swapTxHash = await walletClient.sendTransaction({
-    to: txSwap.to,
+    to: executionPlan.txSwapTo,
     data: taggedSwap.taggedData,
     value: BigInt(txSwap.value || 0),
   });
@@ -410,23 +605,89 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
     expectedTag: ATTRIBUTION_TAG,
   });
 
+  // 8. Optional post-swap ERC-8021 tagged payout to an independent external recipient
+  let independentPayout = null;
+  if (validatedRecipient) {
+    const buyBalanceAfter = await publicClient.readContract({
+      address: pair.buyToken,
+      abi: ERC20_ABI,
+      functionName: "balanceOf",
+      args: [account.address],
+    });
+    const receivedAtomic = buyBalanceAfter > buyBalanceBefore ? buyBalanceAfter - buyBalanceBefore : 0n;
+    const desiredPayoutAtomic = payoutAmountHuman
+      ? parseDecimalToAtomic(payoutAmountHuman, pair.buyDecimals)
+      : receivedAtomic;
+    if (desiredPayoutAtomic <= 0n || desiredPayoutAtomic > buyBalanceAfter) {
+      throw new Error(
+        `Spend Guard BLOCK: invalid post-swap payout amount (${desiredPayoutAtomic}) for balance (${buyBalanceAfter}).`
+      );
+    }
+    const transferData = encodeFunctionData({
+      abi: ERC20_ABI,
+      functionName: "transfer",
+      args: [validatedRecipient, desiredPayoutAtomic],
+    });
+    const taggedTransfer = await appendAttributionTag(transferData, ATTRIBUTION_CODES);
+    const payoutTxHash = await walletClient.sendTransaction({
+      to: pair.buyToken,
+      data: taggedTransfer.taggedData,
+      value: 0n,
+    });
+    const payoutReceipt = await publicClient.waitForTransactionReceipt({ hash: payoutTxHash });
+    const payoutAttribution = await verifyTransactionAttribution({
+      publicClient,
+      hash: payoutTxHash,
+      expectedTag: ATTRIBUTION_TAG,
+    });
+    independentPayout = {
+      recipient: validatedRecipient,
+      token: pair.buyToken,
+      amountAtomic: desiredPayoutAtomic.toString(),
+      amountHuman: formatAtomic(desiredPayoutAtomic, pair.buyDecimals, 6),
+      txHash: payoutTxHash,
+      receiptStatus: payoutReceipt.status,
+      blockNumber: payoutReceipt.blockNumber.toString(),
+      celoscanUrl: `https://celoscan.io/tx/${payoutTxHash}`,
+      attributionVerification: payoutAttribution,
+    };
+  }
+
+  const derivedConfirmed =
+    swapReceipt.status === "success" && Boolean(attributionVerification?.verified);
+
   const liveProof = {
-    mode: "LIVE_CONFIRMED",
+    mode: derivedConfirmed ? "LIVE_CONFIRMED" : "LIVE_UNVERIFIED",
+    receiptStatus: swapReceipt.status,
     chainId: CELO_CHAIN_ID,
     pair: pairKey,
+    authMode,
     rfqId: rfqId || null,
     taker: account.address,
-    reactor: txSwap.to,
+    txFrom: swapReceipt.from || account.address,
+    txTo: swapReceipt.to || executionPlan.txSwapTo,
+    reactor: executionPlan.reactor,
+    spender,
     takerPaysAtomic: takerPays.toString(),
     buyAmountAtomic: String(quote.buyAmount || ""),
+    rfqRequestIncludeAttribution: false,
+    rfqResponseIncludeAttribution,
+    textileReturnedSuffix: executionPlan.textileReturnedSuffix,
+    erc8021Codes: Array.from(ATTRIBUTION_CODES),
     approvalTxHashes,
     swapTxHash,
     blockNumber: swapReceipt.blockNumber.toString(),
     celoscanUrl: `https://celoscan.io/tx/${swapTxHash}`,
     attributionVerification,
+    independentPayout,
     timestamp: new Date().toISOString(),
   };
-  const evidenceFile = writeEvidence(`textile_corridor_${pairKey}_proof.json`, liveProof);
+
+  const tsSlug = new Date().toISOString().replace(/[:.]/g, "-");
+  const targetFilename = flags.has("overwrite-evidence")
+    ? `textile_corridor_${pairKey}_proof.json`
+    : `runs/textile_corridor_${pairKey}_${tsSlug}.json`;
+  const evidenceFile = writeEvidence(targetFilename, liveProof);
   liveProof.evidenceFile = evidenceFile;
   console.log(JSON.stringify(liveProof, null, 2));
   return liveProof;

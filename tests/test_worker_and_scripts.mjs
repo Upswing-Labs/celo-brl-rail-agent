@@ -36,9 +36,14 @@ import {
   appendAttributionTag,
   decodeAttributionSuffix,
   encodeAttributionSuffix,
+  verifyTransactionAttribution,
 } from "../scripts/lib/attribution.mjs";
 import { runRegisterErc8004 } from "../scripts/register_erc8004.mjs";
-import { runTextileCorridor } from "../scripts/run_textile_corridor.mjs";
+import {
+  runTextileCorridor,
+  validateIndependentRecipient,
+  validateTextileExecutionPlan,
+} from "../scripts/run_textile_corridor.mjs";
 import { runAltanaSpendGuard } from "../scripts/run_altana_spend_guard.mjs";
 import { runUsebuyIntel } from "../scripts/run_usebuy_intel.mjs";
 import { buildSelfAuthHeaders, runSelfAgentId } from "../scripts/run_self_agent_id.mjs";
@@ -1058,4 +1063,162 @@ test("Track 3 & Track 4 1-click finalizers: linked Self Agent ID verification/co
   } finally {
     fs.rmSync(sandboxDir, { recursive: true, force: true });
   }
+});
+
+test("Textile execution guard enforces quote.reactor === txSwap.to parity, approval target/spender allowlist, and cap", async () => {
+  const validSpenderHex = CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR.slice(2).toLowerCase().padStart(64, "0");
+  const validAmountHex = (1_100_000n).toString(16).padStart(64, "0");
+  const validApproveData = `0x095ea7b3${validSpenderHex}${validAmountHex}`;
+
+  // 1. Valid plan passes and reports whether upstream attached an ERC-8021 suffix
+  const plan = validateTextileExecutionPlan({
+    quote: {
+      reactor: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR,
+      spender: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR,
+      takerPays: "1100000",
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    },
+    txSwap: { to: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR, data: "0x12345678" },
+    txApproval: { to: CONTRACTS.USDT, data: validApproveData },
+    sellToken: CONTRACTS.USDT,
+    maxCapAtomic: 5_000_000n,
+  });
+  assert.equal(plan.reactor.toLowerCase(), CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR.toLowerCase());
+  assert.equal(plan.textileReturnedSuffix, false);
+
+  // 2. Mismatch between quote.reactor and txSwap.to MUST throw
+  assert.throws(
+    () =>
+      validateTextileExecutionPlan({
+        quote: { reactor: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR, takerPays: "1100000" },
+        txSwap: { to: CONTRACTS.TEXTILE_VAULT_ORDER_EXECUTOR, data: "0x12345678" },
+        sellToken: CONTRACTS.USDT,
+        maxCapAtomic: 5_000_000n,
+      }),
+    /reactor mismatch/i
+  );
+
+  // 3. Unallowlisted txSwap.to MUST throw
+  assert.throws(
+    () =>
+      validateTextileExecutionPlan({
+        quote: { takerPays: "1100000" },
+        txSwap: { to: "0x1111111111111111111111111111111111111111", data: "0x12345678" },
+        sellToken: CONTRACTS.USDT,
+        maxCapAtomic: 5_000_000n,
+      }),
+    /not an allowlisted Textile reactor/i
+  );
+
+  // 4. Approval target !== sellToken MUST throw
+  assert.throws(
+    () =>
+      validateTextileExecutionPlan({
+        quote: { reactor: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR, takerPays: "1100000" },
+        txSwap: { to: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR, data: "0x12345678" },
+        txApproval: { to: "0x2222222222222222222222222222222222222222", data: validApproveData },
+        sellToken: CONTRACTS.USDT,
+        maxCapAtomic: 5_000_000n,
+      }),
+    /txApproval\.to.*!== sellToken/i
+  );
+
+  // 5. Approval spender mismatch / non-allowlisted spender MUST throw
+  const evilSpenderHex = "3333333333333333333333333333333333333333".padStart(64, "0");
+  assert.throws(
+    () =>
+      validateTextileExecutionPlan({
+        quote: { reactor: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR, takerPays: "1100000" },
+        txSwap: { to: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR, data: "0x12345678" },
+        txApproval: { to: CONTRACTS.USDT, data: `0x095ea7b3${evilSpenderHex}${validAmountHex}` },
+        sellToken: CONTRACTS.USDT,
+        maxCapAtomic: 5_000_000n,
+      }),
+    /txApproval spender/i
+  );
+
+  // 6. Independent payout recipient rejects self-transfer and zero address, accepts distinct address
+  assert.throws(
+    () => validateIndependentRecipient({ recipient: DEFAULT_PAY_TO, sender: DEFAULT_PAY_TO }),
+    /must differ from taker\/sender/i
+  );
+  assert.throws(
+    () =>
+      validateIndependentRecipient({
+        recipient: "0x0000000000000000000000000000000000000000",
+        sender: DEFAULT_PAY_TO,
+      }),
+    /zero address/i
+  );
+  const extAddr = "0x7777777777777777777777777777777777777777";
+  assert.equal(validateIndependentRecipient({ recipient: extAddr, sender: DEFAULT_PAY_TO }), extAddr);
+});
+
+test("verifyTransactionAttribution populates real sender/to and rejects nested double-tagged calldata", async () => {
+  const cleanTagged = await appendAttributionTag("0x12345678", ["upswing_brlrail", DEFAULT_ATTRIBUTION_TAG]);
+  const singleRes = await verifyTransactionAttribution({
+    publicClient: {
+      getTransaction: async () => ({
+        from: DEFAULT_PAY_TO,
+        to: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR,
+        input: cleanTagged.taggedData,
+      }),
+    },
+    hash: `0x${"ab".repeat(32)}`,
+    expectedTag: DEFAULT_ATTRIBUTION_TAG,
+  });
+  assert.equal(singleRes.verified, true);
+  assert.equal(singleRes.doubleTagDetected, false);
+  assert.equal(singleRes.sender, DEFAULT_PAY_TO);
+  assert.equal(singleRes.to, CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR);
+
+  // Construct an artificially double-tagged calldata payload (two consecutive ERC-8021 suffixes)
+  const rawSuffix = encodeAttributionSuffix(["upswing_brlrail", DEFAULT_ATTRIBUTION_TAG]).slice(2);
+  const doubleTaggedInput = `0x12345678${rawSuffix}${rawSuffix}`;
+  const doubleRes = await verifyTransactionAttribution({
+    publicClient: {
+      getTransaction: async () => ({
+        from: DEFAULT_PAY_TO,
+        to: CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR,
+        input: doubleTaggedInput,
+      }),
+    },
+    hash: `0x${"cd".repeat(32)}`,
+    expectedTag: DEFAULT_ATTRIBUTION_TAG,
+  });
+  assert.equal(doubleRes.doubleTagDetected, true);
+  assert.equal(doubleRes.verified, false);
+});
+
+test("Worker GET /api/corridor/preview proxies live Textile POST /v2/rfq/preview and rejects unsupported pairs", async () => {
+  const worker = createWorker({
+    fetchFn: async (input) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes("/v2/rfq/preview")) {
+        return new Response(
+          JSON.stringify({ data: { buyAmount: "6309554145806021270", feeBps: 2 } }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    },
+  });
+
+  const okRes = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/corridor/preview?pair=usdt-wbrl&amount=1.10"),
+    {}
+  );
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.ok, true);
+  assert.equal(okBody.source, "live_textile_rfq_preview");
+  assert.equal(okBody.pair, "usdt-wbrl");
+  assert.equal(okBody.sellAmountAtomic, "1100000");
+  assert.ok(okBody.indicativeBuyAmountHuman > 6.0);
+
+  const badRes = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/corridor/preview?pair=invalid-pair"),
+    {}
+  );
+  assert.equal(badRes.status, 400);
 });

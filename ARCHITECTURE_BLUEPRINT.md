@@ -1,5 +1,6 @@
 # Upswing BRL-Rail Agent — Code-Ready Architecture Blueprint
 
+> **Document Scope:** Original pre-build architecture & protocol research blueprint (retained for full contract/fee verification traceability). For the live shipped 4-track implementation, deployed mainnet transaction receipts, and the `--recipient` independent post-swap payout CLI, see [`README.md`](./README.md) and [`./evidence/`](./evidence/).
 > **Hackathon:** Loops House — *Agents Open for Business* (Celo Mainnet `chainId: 42220`)  
 > **Timeline:** Closes **Mon 7 Dec 2026, 09:00 GMT** · AskBots Review Round 2 **Fri 4 Dec** · Winners **Fri 11 Dec** (1 day before Dec 12 survival gate)  
 > **Target Prize Ceiling:** Up to **2 winning tracks = `$1,750 CELO` + `30,000 Altana XP`**  

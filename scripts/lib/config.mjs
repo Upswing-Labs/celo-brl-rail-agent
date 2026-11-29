@@ -53,6 +53,12 @@ export const ALLOWLISTED_TEXTILE_REACTORS = new Set([
   CONTRACTS.TEXTILE_VAULT_ORDER_EXECUTOR.toLowerCase(),
 ]);
 
+export const ALLOWLISTED_TEXTILE_SPENDERS = new Set([
+  CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR.toLowerCase(),
+  CONTRACTS.TEXTILE_VAULT_ORDER_EXECUTOR.toLowerCase(),
+  CONTRACTS.PERMIT2.toLowerCase(),
+]);
+
 export const BLOCKED_FEE_ADAPTERS = new Set([
   "0x0e2a3e05bc9a16f5292a6170456a710cb89c6f72",
   "0x2f25deb3848c207fc8e0c34035b3ba7fc157602b",
@@ -113,8 +119,8 @@ export function safeJsonStringify(payload) {
 }
 
 export function writeEvidence(filename, payload) {
-  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const outPath = path.join(EVIDENCE_DIR, filename);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
   const serialized = safeJsonStringify(payload);
   fs.writeFileSync(outPath, `${serialized}\n`, "utf8");
   return outPath;

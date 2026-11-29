@@ -144,29 +144,44 @@ export async function appendAttributionTag(calldata = "0x", codes = ATTRIBUTION_
  */
 export async function verifyTransactionAttribution({ publicClient, hash, expectedTag = ATTRIBUTION_TAG }) {
   const mod = await loadCeloAttributionModule();
+  let tx = null;
+  if (typeof publicClient?.getTransaction === "function") {
+    try {
+      tx = await publicClient.getTransaction({ hash });
+    } catch {
+      tx = null;
+    }
+  }
+  const rawDecoded = tx?.input ? decodeAttributionSuffix(tx.input) : null;
+  const nestedDoubleTag = rawDecoded?.originalCalldata
+    ? Boolean(decodeAttributionSuffix(rawDecoded.originalCalldata))
+    : false;
+
   if (mod?.verifyTx) {
     const verified = await mod.verifyTx({ client: publicClient, hash });
     const hasExpected = Boolean(verified?.codes?.includes(expectedTag));
     return {
-      verified: hasExpected,
+      verified: hasExpected && !nestedDoubleTag,
       expectedTag,
       codes: verified?.codes || [],
       schemaId: verified?.schemaId ?? null,
-      sender: verified?.sender || null,
+      sender: verified?.sender || tx?.from || null,
+      to: tx?.to || null,
+      doubleTagDetected: nestedDoubleTag,
       method: "@celo/attribution-tags:verifyTx",
     };
   }
 
   // Fallback raw tx input verification if package is not installed
-  const tx = await publicClient.getTransaction({ hash });
-  const decoded = decodeAttributionSuffix(tx?.input || "0x");
-  const hasExpected = Boolean(decoded?.codes?.includes(expectedTag));
+  const hasExpected = Boolean(rawDecoded?.codes?.includes(expectedTag));
   return {
-    verified: hasExpected,
+    verified: hasExpected && !nestedDoubleTag,
     expectedTag,
-    codes: decoded?.codes || [],
-    schemaId: decoded?.schemaId ?? null,
+    codes: rawDecoded?.codes || [],
+    schemaId: rawDecoded?.schemaId ?? null,
     sender: tx?.from || null,
+    to: tx?.to || null,
+    doubleTagDetected: nestedDoubleTag,
     method: "fallback:decodeAttributionSuffix",
   };
 }
