@@ -1,0 +1,48 @@
+{
+  "mode": "LIVE_CONFIRMED",
+  "purpose": "Transparent independent public-goods treasury micro-donation (non-commercial, zero self-trading)",
+  "receiptStatus": "success",
+  "chainId": 42220,
+  "sender": "0x4d9E88F9bA578d546cdb620219f8F519fF11B1c0",
+  "txFrom": "0x4d9e88f9ba578d546cdb620219f8f519ff11b1c0",
+  "txTo": "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e",
+  "recipient": {
+    "name": "Celo Public Goods (CeloPG) Official Multi-Signature Safe",
+    "address": "0x85910bE70D7eBF149918ed96eF8BE175A0639c33",
+    "isContract": true,
+    "governanceRef": "Celo Governance / CeloPG Season 0 & Season 1 Operational Treasury (celo.org)",
+    "distinctFromSender": true,
+    "balanceBeforeAtomic": "0",
+    "balanceAfterAtomic": "100000",
+    "balanceDeltaAtomic": "100000",
+    "balanceDeltaHuman": "0.100000"
+  },
+  "token": {
+    "symbol": "USDt",
+    "address": "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+    "decimals": 6
+  },
+  "amountHuman": "0.10",
+  "amountAtomic": "100000",
+  "erc8021Codes": [
+    "upswing_brlrail",
+    "celo_3eb0fab28eb0"
+  ],
+  "txHash": "0x84ac81342828ec2192468127b173640f507b35131e3961d50ce131992ba96382",
+  "blockNumber": "84029580",
+  "celoscanUrl": "https://celoscan.io/tx/0x84ac81342828ec2192468127b173640f507b35131e3961d50ce131992ba96382",
+  "attributionVerification": {
+    "verified": true,
+    "expectedTag": "celo_3eb0fab28eb0",
+    "codes": [
+      "upswing_brlrail",
+      "celo_3eb0fab28eb0"
+    ],
+    "schemaId": 0,
+    "sender": "0x4d9e88f9ba578d546cdb620219f8f519ff11b1c0",
+    "to": "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e",
+    "doubleTagDetected": false,
+    "method": "@celo/attribution-tags:verifyTx"
+  },
+  "timestamp": "2026-11-29T05:32:20.131Z"
+}

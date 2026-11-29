@@ -44,6 +44,10 @@ import {
   validateIndependentRecipient,
   validateTextileExecutionPlan,
 } from "../scripts/run_textile_corridor.mjs";
+import {
+  DEFAULT_PUBLIC_GOODS_RECIPIENT,
+  runPublicGoodsPayout,
+} from "../scripts/run_public_goods_payout.mjs";
 import { runAltanaSpendGuard } from "../scripts/run_altana_spend_guard.mjs";
 import { runUsebuyIntel } from "../scripts/run_usebuy_intel.mjs";
 import { buildSelfAuthHeaders, runSelfAgentId } from "../scripts/run_self_agent_id.mjs";
@@ -1221,4 +1225,23 @@ test("Worker GET /api/corridor/preview proxies live Textile POST /v2/rfq/preview
     {}
   );
   assert.equal(badRes.status, 400);
+});
+
+test("Public-goods payout script runs in DRY_RUN with verified CeloPG Safe and blocks self-transfer & over-cap", async () => {
+  const dry = await runPublicGoodsPayout(["--token", "usdt", "--amount", "0.10"]);
+  assert.equal(dry.mode, "DRY_RUN");
+  assert.equal(dry.recipient.address, DEFAULT_PUBLIC_GOODS_RECIPIENT.address);
+  assert.equal(dry.recipient.distinctFromSender, true);
+  assert.equal(dry.amountAtomic, "100000");
+  assert.equal(dry.erc8021.expectedTag, DEFAULT_ATTRIBUTION_TAG);
+  assert.equal(dry.evidenceFile, undefined);
+
+  await assert.rejects(
+    () => runPublicGoodsPayout(["--token", "usdt", "--amount", "0.10", "--recipient", DEFAULT_PAY_TO]),
+    /must differ from taker\/sender/i
+  );
+  await assert.rejects(
+    () => runPublicGoodsPayout(["--token", "usdt", "--amount", "5.00", "--max-amount", "1.0"]),
+    /exceeds --max-amount cap/i
+  );
 });

@@ -32,6 +32,15 @@ export const LIVE_MAINNET_PROOFS = Object.freeze({
     usdtToCeloBlock: 83991795,
     roundTripSpreadUsd: 0.0018,
     erc8021VerifiedAllThree: true,
+    independentPublicGoodsPayout: {
+      recipientName: "Celo Public Goods (CeloPG) Official Multi-Signature Safe",
+      recipientAddress: "0x85910bE70D7eBF149918ed96eF8BE175A0639c33",
+      token: "USDt",
+      amountHuman: "0.10",
+      txHash: "0x84ac81342828ec2192468127b173640f507b35131e3961d50ce131992ba96382",
+      blockNumber: 84029580,
+      erc8021Verified: true,
+    },
   },
   track2AltanaSmartWallet: {
     status: "LIVE_CONFIRMED",
