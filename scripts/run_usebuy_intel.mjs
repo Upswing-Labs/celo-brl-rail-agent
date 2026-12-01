@@ -52,7 +52,7 @@ function pickCeloUsdtRequirement(challenge) {
 }
 
 export async function runUsebuyIntel(argv = process.argv.slice(2)) {
-  const { options, isLive } = parseCliArgs(argv);
+  const { flags, options, isLive } = parseCliArgs(argv);
   const endpointPath = options.path || DEFAULT_PATH;
   const query = options.query || DEFAULT_QUERY;
   const maxUsd = Number(options["max-usd"] || "0.01");
@@ -125,8 +125,10 @@ export async function runUsebuyIntel(argv = process.argv.slice(2)) {
         `CELO_AGENT_KEY_FILE=<path-to-key.json> node scripts/run_usebuy_intel.mjs --query "${query}" --live`,
       timestamp: new Date().toISOString(),
     };
-    const evidenceFile = writeEvidence("usebuy_intel_dryrun.json", dryReport);
-    dryReport.evidenceFile = evidenceFile;
+    if (flags.has("write-dry-run")) {
+      const evidenceFile = writeEvidence("runs/usebuy_intel_dryrun.json", dryReport);
+      dryReport.evidenceFile = evidenceFile;
+    }
     console.log(JSON.stringify(dryReport, null, 2));
     return dryReport;
   }

@@ -49,7 +49,7 @@ export function buildSelfAuthHeaders({ privateKey, method = "GET", url, rawBody 
 }
 
 export async function runSelfAgentId(argv = process.argv.slice(2)) {
-  const { options, isLive } = parseCliArgs(argv);
+  const { flags, options, isLive } = parseCliArgs(argv);
   const mode = (options.mode || "status").toLowerCase();
   const targetAddress = (options.address || AGENT_WALLET_ADDRESS).trim();
   const agentIdOpt = options["agent-id"] || process.env.SELF_AGENT_ID || "";
@@ -86,8 +86,11 @@ export async function runSelfAgentId(argv = process.argv.slice(2)) {
         `npx --no-install self-agent register init --mode linked --human-address ${targetAddress} --network mainnet --minimum-age 18 --ofac --out .self/mainnet-session.json`,
       timestamp: new Date().toISOString(),
     };
-    const evidenceFile = writeEvidence("self_agent_id_status.json", report);
-    return { ...report, evidenceFile };
+    if (flags.has("write-dry-run")) {
+      const evidenceFile = writeEvidence("runs/self_agent_id_status.json", report);
+      return { ...report, evidenceFile };
+    }
+    return report;
   }
 
   if (mode === "register") {
@@ -110,13 +113,16 @@ export async function runSelfAgentId(argv = process.argv.slice(2)) {
         cliCommands: [
           `npx --no-install self-agent register init --mode ${regMode} --human-address ${targetAddress} --network mainnet --minimum-age ${minimumAge} --ofac --out .self/mainnet-session.json`,
           "npx --no-install self-agent register wait --session .self/mainnet-session.json --open --timeout-seconds 1800",
-          "npx --no-install self-agent register export --session .self/mainnet-session.json --unsafe --out-key ../../../secrets/self-agent.key",
+          "npx --no-install self-agent register export --session .self/mainnet-session.json --unsafe --out-key ./secrets/self-agent.key",
         ],
         webPortalAlternative: "https://app.ai.self.xyz/",
         timestamp: new Date().toISOString(),
       };
-      const evidenceFile = writeEvidence("self_agent_id_register_dryrun.json", dryPlan);
-      return { ...dryPlan, evidenceFile };
+      if (flags.has("write-dry-run")) {
+        const evidenceFile = writeEvidence("runs/self_agent_id_register_dryrun.json", dryPlan);
+        return { ...dryPlan, evidenceFile };
+      }
+      return dryPlan;
     }
 
     // Live registration session creation via official @selfxyz/agent-sdk or Self Agent API

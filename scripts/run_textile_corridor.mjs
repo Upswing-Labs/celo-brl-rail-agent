@@ -266,6 +266,66 @@ function formatAtomic(raw, decimals, precision = 6) {
   return `${whole.toString()}.${rem.toString().padStart(decimals, "0").slice(0, precision)}`;
 }
 
+/**
+ * Evaluates a corridor sell amount against `--max-usd` in USD terms (converting wBRL -> USD
+ * via live Textile FX indicative buyAmount/levels when selling wBRL) and derives the exact
+ * sell-token atomic spend cap for pre-broadcast validation.
+ */
+export function evaluateCorridorUsdCap({
+  pairKey,
+  amountHuman,
+  maxCapUsd = 5.0,
+  indicativeBuyAtomic = null,
+  livePair = null,
+}) {
+  const pair = PAIRS[String(pairKey || "").toLowerCase()];
+  if (!pair) {
+    throw new Error(`Unsupported corridor pair "${pairKey}" for USD spend-cap check.`);
+  }
+  const amountNum = Number(amountHuman);
+  if (!Number.isFinite(amountNum) || amountNum <= 0) {
+    throw new Error(`Spend Guard BLOCK: invalid positive sell amount "${amountHuman}".`);
+  }
+
+  let estimatedSellUsd;
+  let maxCapSellAtomic;
+
+  if (pair.sellToken.toLowerCase() === CONTRACTS.USDT.toLowerCase()) {
+    estimatedSellUsd = amountNum;
+    maxCapSellAtomic = parseDecimalToAtomic(String(maxCapUsd), pair.sellDecimals);
+  } else if (pair.buyToken.toLowerCase() === CONTRACTS.USDT.toLowerCase()) {
+    const buyAtomicBig = indicativeBuyAtomic ? BigInt(String(indicativeBuyAtomic)) : 0n;
+    if (buyAtomicBig > 0n) {
+      estimatedSellUsd = Number(formatAtomic(buyAtomicBig, pair.buyDecimals, 6));
+    } else if (livePair?.levels?.[0]) {
+      const top = livePair.levels[0];
+      const topSell = Number(formatAtomic(top.sellAmount, pair.sellDecimals, 6));
+      const topBuy = Number(formatAtomic(top.buyAmount, pair.buyDecimals, 6));
+      estimatedSellUsd = topSell > 0 ? (amountNum * topBuy) / topSell : amountNum;
+    } else {
+      throw new Error(`Spend Guard BLOCK: unable to price ${pair.label} sell amount in USD.`);
+    }
+    const sellPerUsd = estimatedSellUsd > 0 ? amountNum / estimatedSellUsd : 5.6;
+    const maxCapSellHuman = (maxCapUsd * sellPerUsd).toFixed(6);
+    maxCapSellAtomic = parseDecimalToAtomic(maxCapSellHuman, pair.sellDecimals);
+  } else {
+    estimatedSellUsd = amountNum;
+    maxCapSellAtomic = parseDecimalToAtomic(String(maxCapUsd), pair.sellDecimals);
+  }
+
+  if (estimatedSellUsd > maxCapUsd) {
+    throw new Error(
+      `Spend Guard BLOCK: ${amountHuman} (${pair.label}, ~$${estimatedSellUsd.toFixed(2)} USD) exceeds --max-usd cap ($${maxCapUsd}).`
+    );
+  }
+
+  return {
+    estimatedSellUsd: Number(estimatedSellUsd.toFixed(6)),
+    maxCapUsd,
+    maxCapSellAtomic,
+  };
+}
+
 async function fetchJsonWithTimeout(url, init = {}, timeoutMs = 15_000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -306,8 +366,8 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
       `Spend Guard BLOCK: ${amountHuman} is below Textile FX minimum floor (${formatAtomic(pair.minSellAtomic, pair.sellDecimals, 2)}) for ${pair.label}.`
     );
   }
-  if (amountNum > maxCapUsd) {
-    throw new Error(`Spend Guard BLOCK: ${amountHuman} exceeds --max-usd cap ($${maxCapUsd}).`);
+  if (pair.sellToken.toLowerCase() === CONTRACTS.USDT.toLowerCase() && amountNum > maxCapUsd) {
+    throw new Error(`Spend Guard BLOCK: ${amountHuman} USDt exceeds --max-usd cap ($${maxCapUsd}).`);
   }
   if (rawRecipient && !isLive) {
     validateIndependentRecipient({ recipient: rawRecipient, sender: AGENT_WALLET_ADDRESS });
@@ -360,6 +420,15 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
       ? ((BigInt(topLevel.buyAmount) * sellAtomic) / BigInt(topLevel.sellAmount)).toString()
       : "0");
 
+  // Enforce USD spend cap across all pairs (converting wBRL -> USD via live Textile FX quote!)
+  const usdCapCheck = evaluateCorridorUsdCap({
+    pairKey,
+    amountHuman,
+    maxCapUsd,
+    indicativeBuyAtomic,
+    livePair,
+  });
+
   // Compute simulated tagged calldata preview to verify ERC-8021 single-tag suffix
   const sampleSwapCalldata = "0x12345678";
   const taggedPreview = await appendAttributionTag(sampleSwapCalldata, ATTRIBUTION_CODES);
@@ -391,6 +460,7 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
         levelsCount: livePair.levels?.length || 0,
       },
       spendGuard: {
+        estimatedSellUsd: usdCapCheck.estimatedSellUsd,
         maxCapUsd,
         maxSlippageBps,
         allowlistedReactors: Array.from(ALLOWLISTED_TEXTILE_REACTORS),
@@ -495,7 +565,7 @@ export async function runTextileCorridor(argv = process.argv.slice(2)) {
   const quote = rfqData.quote || rfqData;
   const txSwap = rfqData.transactions?.swap || quote.transactions?.swap;
   const txApproval = rfqData.transactions?.approval || quote.transactions?.approval;
-  const maxCapAtomic = parseDecimalToAtomic(String(maxCapUsd), pair.sellDecimals);
+  const maxCapAtomic = usdCapCheck.maxCapSellAtomic;
 
   // Strict Zero-Ruin Reactor, Spender, Approval Target & Cap Verification
   const executionPlan = validateTextileExecutionPlan({

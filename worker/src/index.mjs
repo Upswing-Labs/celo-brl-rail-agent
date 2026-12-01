@@ -59,17 +59,17 @@ import {
   X402_ASSETS,
 } from "./constants.mjs";
 import {
-  FALLBACK_CORRIDOR,
   computeRemittanceComparison,
+  createLiveCorridorFetcher,
   evaluateGuardCheck,
   fetchLiveTextilePreview,
   formatAtomicUnits,
   interpolateCorridorOutput,
-  parseTextilePair,
   roundNum,
 } from "./corridor_fx.mjs";
-import { buildAgentMetadata, buildX402Challenge } from "./agent_metadata.mjs";
+import { buildAgentMetadata, buildAltanaStatus, buildX402Challenge } from "./agent_metadata.mjs";
 import { ICON_SVG, renderDashboardHtml } from "./dashboard_html.mjs";
+import { handleMcp } from "./mcp.mjs";
 
 export {
   ALLOWLISTED_CONTRACTS,
@@ -180,86 +180,7 @@ export function createWorker(deps = {}) {
   const cacheTtlMs = deps.cacheTtlMs ?? 30_000;
   const selfAgentService = createSelfAgentService({ fetchFn, nowFn, cacheTtlMs });
   const agentVaultTelemetry = createAgentVaultTelemetryStore();
-
-  let corridorCache = null;
-  let corridorCacheExpiresAt = 0;
-
-  async function fetchLiveCorridor(cfg, { bypassCache = false } = {}) {
-    const now = nowFn();
-    if (!bypassCache && corridorCache && now < corridorCacheExpiresAt) {
-      return { ...corridorCache, cached: true };
-    }
-
-    const url = `${cfg.textileApiBase}/v2/rfq/levels?chainId=${cfg.chainId}`;
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
-      let res;
-      try {
-        res = await fetchFn(url, {
-          headers: { Accept: "application/json", "User-Agent": "Upswing-BRL-Rail/1.0" },
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-
-      if (!res.ok) {
-        throw new Error(`Textile upstream HTTP ${res.status}`);
-      }
-      const payload = await res.json();
-      const pairs = payload?.data?.pairs || payload?.pairs || [];
-      const usdtLower = CONTRACTS.USDT.toLowerCase();
-      const wbrlLower = CONTRACTS.WBRL.toLowerCase();
-      const celoLower = CONTRACTS.CELO.toLowerCase();
-
-      const fwdRaw = pairs.find(
-        (p) => p.sellToken?.toLowerCase() === usdtLower && p.buyToken?.toLowerCase() === wbrlLower
-      );
-      const revRaw = pairs.find(
-        (p) => p.sellToken?.toLowerCase() === wbrlLower && p.buyToken?.toLowerCase() === usdtLower
-      );
-      const celoRaw = pairs.find(
-        (p) => p.sellToken?.toLowerCase() === usdtLower && p.buyToken?.toLowerCase() === celoLower
-      );
-
-      if (!fwdRaw || !revRaw) {
-        throw new Error("USDt <-> wBRL pairs missing from Textile levels response");
-      }
-
-      const usdtToWbrl = parseTextilePair(fwdRaw, false);
-      const wbrlToUsdt = parseTextilePair(revRaw, true);
-      const usdtToCelo = parseTextilePair(celoRaw, false) || FALLBACK_CORRIDOR.usdtToCelo;
-
-      const fwdRate = usdtToWbrl.effectiveRate;
-      const revImplied = wbrlToUsdt.impliedBrlPerUsd || (wbrlToUsdt.effectiveRate > 0 ? 1 / wbrlToUsdt.effectiveRate : fwdRate);
-      const midRateBrlPerUsd = roundNum((fwdRate + revImplied) / 2, 6);
-      const roundTripSpreadBps =
-        midRateBrlPerUsd > 0 ? roundNum(Math.abs((revImplied - fwdRate) / midRateBrlPerUsd) * 10000, 2) : 0;
-
-      const snapshot = {
-        source: "live_textile_rfq",
-        chainId: cfg.chainId,
-        asOf: payload?.data?.asOf || new Date(now).toISOString(),
-        textileTakerFeeBps: 2,
-        usdtToWbrl,
-        wbrlToUsdt,
-        usdtToCelo,
-        midRateBrlPerUsd,
-        roundTripSpreadBps,
-        recommendedRoundTripMinUsdt: 1.05,
-        cached: false,
-      };
-      corridorCache = snapshot;
-      corridorCacheExpiresAt = now + cacheTtlMs;
-      return snapshot;
-    } catch (err) {
-      if (corridorCache) {
-        return { ...corridorCache, source: "cached_fallback", cached: true, upstreamError: String(err?.message || err) };
-      }
-      return { ...FALLBACK_CORRIDOR, cached: false, upstreamError: String(err?.message || err) };
-    }
-  }
+  const fetchLiveCorridor = createLiveCorridorFetcher({ fetchFn, nowFn, cacheTtlMs });
 
   function decodePaymentHeader(rawHeader) {
     const trimmed = rawHeader.trim();
@@ -444,121 +365,6 @@ export function createWorker(deps = {}) {
         ...(postSettle?.headers || {}),
       }
     );
-  }
-
-  async function handleMcp(request, cfg) {
-    let body;
-    try {
-      body = await request.json();
-    } catch {
-      return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
-    }
-    const id = body?.id ?? null;
-    const method = body?.method;
-
-    if (method === "initialize") {
-      return jsonResponse({
-        jsonrpc: "2.0",
-        id,
-        result: {
-          protocolVersion: "2025-06-18",
-          serverInfo: { name: "upswing-brlrail-agent", version: "1.0.0" },
-          capabilities: { tools: {} },
-        },
-      });
-    }
-
-    if (method === "tools/list") {
-      return jsonResponse({
-        jsonrpc: "2.0",
-        id,
-        result: {
-          tools: [
-            {
-              name: "get_corridor_live",
-              description: "Fetch live Celo Mainnet USDt <-> Ripio wBRL orderbook and spread from Textile FX.",
-              inputSchema: { type: "object", properties: {} },
-            },
-            {
-              name: "get_x402_pricing",
-              description: "Return x402 v2 payment requirements for USDt (EIP-3009) and Ripio wBRL (Permit2).",
-              inputSchema: { type: "object", properties: {} },
-            },
-            {
-              name: "check_self_agent_status",
-              description: "Query live Celo Mainnet SelfAgentRegistry (0xaC3D...5944) proof-of-human status for an EVM agent address.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  address: { type: "string", description: "Optional EVM address (defaults to Upswing BRL-Rail agent wallet)" },
-                },
-              },
-            },
-            {
-              name: "validate_agent_vault_tokens",
-              description: "Validate an Agent Vault fill_login / pay_request payload against mock-token grammar, URL locking, and spend limits.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  action: { type: "string", enum: ["fill_login", "fill_checkout", "pay_request"] },
-                  targetUrl: { type: "string" },
-                  fields: { type: "array" },
-                },
-              },
-            },
-          ],
-        },
-      });
-    }
-
-    if (method === "tools/call") {
-      const toolName = body?.params?.name;
-      const toolArgs = body?.params?.arguments || {};
-      if (toolName === "get_corridor_live") {
-        const corridor = await fetchLiveCorridor(cfg);
-        return jsonResponse({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: JSON.stringify(corridor, null, 2) }] },
-        });
-      }
-      if (toolName === "get_x402_pricing") {
-        const challenge = buildX402Challenge({
-          resourceUrl: `${cfg.publicUrl}/v1/x402/fx-quote`,
-          description: "Live Celo USDt <-> Ripio wBRL institutional FX quote",
-          payTo: cfg.payTo,
-          attributionTag: cfg.attributionTag,
-        });
-        return jsonResponse({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: JSON.stringify(challenge, null, 2) }] },
-        });
-      }
-      if (toolName === "check_self_agent_status") {
-        const targetAddr = String(toolArgs.address || cfg.payTo).trim();
-        const onChain = await selfAgentService.readOnChainStatus(addressToAgentKey(targetAddr), {
-          rpcUrl: cfg.celoRpcUrl,
-          registryAddress: cfg.selfAgentRegistry,
-        });
-        return jsonResponse({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: JSON.stringify(onChain, null, 2) }] },
-        });
-      }
-      if (toolName === "validate_agent_vault_tokens") {
-        const report = validateAgentVaultAction(toolArgs);
-        return jsonResponse({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: JSON.stringify(report, null, 2) }] },
-        });
-      }
-      return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${toolName}` } }, 404);
-    }
-
-    return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } }, 404);
   }
 
   return {
@@ -849,6 +655,12 @@ export function createWorker(deps = {}) {
 
         if (request.method === "GET" && path === "/api/proofs") {
           return jsonResponse(LIVE_MAINNET_PROOFS, 200, {
+            "Cache-Control": "public, max-age=60",
+          });
+        }
+
+        if (request.method === "GET" && (path === "/altana" || path === "/api/altana/status")) {
+          return jsonResponse(buildAltanaStatus(cfg, nowFn()), 200, {
             "Cache-Control": "public, max-age=60",
           });
         }
@@ -1178,7 +990,7 @@ export function createWorker(deps = {}) {
         }
 
         if (request.method === "POST" && path === "/mcp") {
-          return handleMcp(request, cfg);
+          return handleMcp(request, cfg, { fetchLiveCorridor, selfAgentService, jsonResponse });
         }
 
         return jsonResponse(
@@ -1190,6 +1002,8 @@ export function createWorker(deps = {}) {
               "GET /health",
               "GET /agent.json",
               "GET /.well-known/agent-card.json",
+              "GET /api/proofs",
+              "GET /altana",
               "GET /self-agent",
               "GET|POST /api/self-agent/verify",
               "GET /agent-vault",

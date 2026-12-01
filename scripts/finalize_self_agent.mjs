@@ -14,7 +14,7 @@
  * 3. Writes sanitized proof snapshot to `evidence/self_agent_id_verified.json`.
  * 4. Runs `node --test tests/test_worker_and_scripts.mjs` to guarantee 100% green tests.
  * 5. If `--deploy` is passed, deploys `upswing-brlrail` via `wrangler deploy` using
- *    `CLOUDFLARE_API_TOKEN` from `../../../secrets/survivor.env` (never logged!) and verifies
+ *    `CLOUDFLARE_API_TOKEN` from process.env or `LOCAL_ENV_FILE` / `.env` (never logged!) and verifies
  *    live `GET https://upswing-brlrail.upswing-labs.workers.dev/self-agent` shows `verifiedOnChain: true`.
  *
  * Safe `--dry-run` mode:
@@ -30,7 +30,7 @@ import {
   CELO_CHAIN_ID,
   CELO_RPC_URL,
   CONTRACTS,
-  DEFAULT_SURVIVOR_ENV_PATH,
+  DEFAULT_LOCAL_ENV_PATH,
   PROJECT_ROOT,
   SELF_AGENT_API_BASE,
   WORKER_URL,
@@ -157,7 +157,7 @@ export async function runFinalizeSelfAgent(
   const projectRoot = deps.projectRoot || PROJECT_ROOT;
   const fetchFn = deps.fetchFn || ((u, init) => fetch(u, init));
   const execFn = deps.execFn || defaultExec;
-  const envFile = options["env-file"] || deps.envFile || DEFAULT_SURVIVOR_ENV_PATH;
+  const envFile = options["env-file"] || deps.envFile || DEFAULT_LOCAL_ENV_PATH;
   const envObj = deps.env || process.env;
   const rpcUrl = (options.rpc || CELO_RPC_URL).trim();
   const workerUrl = (options["worker-url"] || WORKER_URL).replace(/\/+$/, "");
@@ -272,10 +272,10 @@ export async function runFinalizeSelfAgent(
       },
       liveWorkerStatus,
       verifiedCliCommands: [
-        `cd products/celo_brl_rail_agent/scripts`,
+        `cd scripts`,
         `npx --no-install self-agent register init --mode linked --human-address ${AGENT_WALLET_ADDRESS} --network mainnet --minimum-age 18 --ofac --out .self/mainnet-session.json`,
         `npx --no-install self-agent register wait --session .self/mainnet-session.json --open --timeout-seconds 1800`,
-        `npx --no-install self-agent register export --session .self/mainnet-session.json --unsafe --out-key ..\\..\\..\\secrets\\self-agent.key`,
+        `npx --no-install self-agent register export --session .self/mainnet-session.json --unsafe --out-key ./secrets/self-agent.key`,
       ],
       nextFinalizeCommand:
         "node scripts/finalize_self_agent.mjs --agent-id <YOUR_MINTED_ID> --deploy",
@@ -373,7 +373,7 @@ export async function runFinalizeSelfAgent(
   if (shouldDeploy) {
     if (!cfToken.value) {
       throw new Error(
-        "Cannot run --deploy: CLOUDFLARE_API_TOKEN not found in process.env or ../../../secrets/survivor.env."
+        "Cannot run --deploy: CLOUDFLARE_API_TOKEN not found in process.env or LOCAL_ENV_FILE (.env)."
       );
     }
     const deployEnv = {

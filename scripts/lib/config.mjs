@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
 export const EVIDENCE_DIR = path.join(PROJECT_ROOT, "evidence");
-export const DEFAULT_SURVIVOR_ENV_PATH = path.resolve(PROJECT_ROOT, "..", "..", "secrets", "survivor.env");
+export const DEFAULT_LOCAL_ENV_PATH = (process.env.LOCAL_ENV_FILE || "").trim() || path.resolve(PROJECT_ROOT, ".env");
 
 export const CELO_CHAIN_ID = 42220;
 export const CELO_RPC_URL = process.env.CELO_RPC_URL || "https://celo-rpc.publicnode.com";
@@ -153,7 +153,7 @@ export function parseCliArgs(argv = process.argv.slice(2)) {
  * Parses a .env file into a plain key->value map without mutating process.env
  * or logging secret values.
  */
-export function loadEnvMapFromFile(envFilePath = DEFAULT_SURVIVOR_ENV_PATH) {
+export function loadEnvMapFromFile(envFilePath = DEFAULT_LOCAL_ENV_PATH) {
   const result = {};
   if (!envFilePath || !fs.existsSync(envFilePath)) {
     return result;
@@ -177,12 +177,12 @@ export function loadEnvMapFromFile(envFilePath = DEFAULT_SURVIVOR_ENV_PATH) {
 
 /**
  * Looks up the first non-empty secret across one or more candidate variable names,
- * preferring process.env first and falling back to ../../../secrets/survivor.env.
+ * preferring process.env first and falling back to LOCAL_ENV_FILE / .env.
  * Never logs or echoes secret material.
  */
 export function getSecretFromEnvOrFile(
   candidateNames,
-  { envFile = DEFAULT_SURVIVOR_ENV_PATH, env = process.env } = {}
+  { envFile = DEFAULT_LOCAL_ENV_PATH, env = process.env } = {}
 ) {
   const names = Array.isArray(candidateNames) ? candidateNames : [candidateNames];
   for (const name of names) {
@@ -197,7 +197,7 @@ export function getSecretFromEnvOrFile(
     if (!name) continue;
     const v = String(fileMap[name] || "").trim();
     if (v) {
-      return { value: v, source: "survivor.env", matchedName: name };
+      return { value: v, source: "local_env_file", matchedName: name };
     }
   }
   return { value: "", source: null, matchedName: null };

@@ -61,7 +61,7 @@
   "deployment": {
     "workerName": "upswing-brlrail",
     "workerUrl": "https://upswing-brlrail.upswing-labs.workers.dev",
-    "tokenSource": "survivor.env",
+    "tokenSource": "local_env_file",
     "verifiedEndpoint": "https://upswing-brlrail.upswing-labs.workers.dev/self-agent",
     "verifiedOnChain": true,
     "verificationState": "verified_onchain",

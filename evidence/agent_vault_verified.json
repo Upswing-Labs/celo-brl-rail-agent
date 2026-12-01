@@ -5,7 +5,7 @@
   "demoSite": "https://github.com/login",
   "demoHost": "github.com",
   "cardSpendRequiredUsd": 0,
-  "apiKeySource": "survivor.env",
+  "apiKeySource": "local_env_file",
   "agentVaultApi": {
     "apiUrl": "https://api.agentvault.io",
     "recipesReachable": true,

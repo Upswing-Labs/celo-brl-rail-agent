@@ -33,6 +33,7 @@
     "AGENT_VAULT_API_URL": "https://api.agentvault.io",
     "AGENT_VAULT_MCP_URL": "https://mcp.agentvault.io/mcp",
     "AGENT_VAULT_TARGET_SITE": "https://github.com/login",
+    "AGENT_VAULT_WALLET_ADDRESS": "0x4d1d229ba36b9c3a5150f9f20e237606e544c0ed",
     "X402_FACILITATOR_URL": "https://api.x402.celo.org",
     "TEXTILE_API_BASE": "https://api.textilecredit.com",
     "PUBLIC_BASE_URL": "https://upswing-brlrail.upswing-labs.workers.dev",

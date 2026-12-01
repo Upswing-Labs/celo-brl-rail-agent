@@ -51,6 +51,6 @@
     "errorCode": "unknown",
     "message": "Key hash 0xb5613b8bf3d1814d221d68137f996ec33dc28b7f0fd947ba8a169d70e036e17b is unknown. Try again; the debug log has the whole failure."
   },
-  "altanaExplorerUrl": "https://explorer.altana.network/wallet/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+  "altanaExplorerUrl": "https://explorer.altana.network/account/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
   "timestamp": "2026-11-28T19:06:57.409Z"
 }

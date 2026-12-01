@@ -510,3 +510,90 @@ export async function fetchLiveTextilePreview(
     clearTimeout(timer);
   }
 }
+
+/**
+ * Creates a cached Textile FX corridor fetcher (`GET /v2/rfq/levels?chainId=42220`)
+ * with automatic stale-cache & static fallback when upstream is unreachable.
+ */
+export function createLiveCorridorFetcher({ fetchFn = fetch, nowFn = () => Date.now(), cacheTtlMs = 30_000 } = {}) {
+  let corridorCache = null;
+  let corridorCacheExpiresAt = 0;
+
+  return async function fetchLiveCorridor(cfg, { bypassCache = false } = {}) {
+    const now = nowFn();
+    if (!bypassCache && corridorCache && now < corridorCacheExpiresAt) {
+      return { ...corridorCache, cached: true };
+    }
+
+    const url = `${cfg.textileApiBase}/v2/rfq/levels?chainId=${cfg.chainId}`;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      let res;
+      try {
+        res = await fetchFn(url, {
+          headers: { Accept: "application/json", "User-Agent": "Upswing-BRL-Rail/1.0" },
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (!res.ok) {
+        throw new Error(`Textile upstream HTTP ${res.status}`);
+      }
+      const payload = await res.json();
+      const pairs = payload?.data?.pairs || payload?.pairs || [];
+      const usdtLower = CONTRACTS.USDT.toLowerCase();
+      const wbrlLower = CONTRACTS.WBRL.toLowerCase();
+      const celoLower = CONTRACTS.CELO.toLowerCase();
+
+      const fwdRaw = pairs.find(
+        (p) => p.sellToken?.toLowerCase() === usdtLower && p.buyToken?.toLowerCase() === wbrlLower
+      );
+      const revRaw = pairs.find(
+        (p) => p.sellToken?.toLowerCase() === wbrlLower && p.buyToken?.toLowerCase() === usdtLower
+      );
+      const celoRaw = pairs.find(
+        (p) => p.sellToken?.toLowerCase() === usdtLower && p.buyToken?.toLowerCase() === celoLower
+      );
+
+      if (!fwdRaw || !revRaw) {
+        throw new Error("USDt <-> wBRL pairs missing from Textile levels response");
+      }
+
+      const usdtToWbrl = parseTextilePair(fwdRaw, false);
+      const wbrlToUsdt = parseTextilePair(revRaw, true);
+      const usdtToCelo = parseTextilePair(celoRaw, false) || FALLBACK_CORRIDOR.usdtToCelo;
+
+      const fwdRate = usdtToWbrl.effectiveRate;
+      const revImplied =
+        wbrlToUsdt.impliedBrlPerUsd || (wbrlToUsdt.effectiveRate > 0 ? 1 / wbrlToUsdt.effectiveRate : fwdRate);
+      const midRateBrlPerUsd = roundNum((fwdRate + revImplied) / 2, 6);
+      const roundTripSpreadBps =
+        midRateBrlPerUsd > 0 ? roundNum(Math.abs((revImplied - fwdRate) / midRateBrlPerUsd) * 10000, 2) : 0;
+
+      const snapshot = {
+        source: "live_textile_rfq",
+        chainId: cfg.chainId,
+        asOf: payload?.data?.asOf || new Date(now).toISOString(),
+        textileTakerFeeBps: 2,
+        usdtToWbrl,
+        wbrlToUsdt,
+        usdtToCelo,
+        midRateBrlPerUsd,
+        roundTripSpreadBps,
+        recommendedRoundTripMinUsdt: 1.05,
+        cached: false,
+      };
+      corridorCache = snapshot;
+      corridorCacheExpiresAt = now + cacheTtlMs;
+      return snapshot;
+    } catch (err) {
+      if (corridorCache) {
+        return { ...corridorCache, source: "cached_fallback", cached: true, upstreamError: String(err?.message || err) };
+      }
+      return { ...FALLBACK_CORRIDOR, cached: false, upstreamError: String(err?.message || err) };
+    }
+  };
+}

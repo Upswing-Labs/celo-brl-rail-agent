@@ -171,8 +171,10 @@ export async function runRegisterErc8004(argv = process.argv.slice(2)) {
         "CELO_AGENT_KEY_FILE=<path-to-key.json> node scripts/register_erc8004.mjs --live",
       timestamp: new Date().toISOString(),
     };
-    const evidenceFile = writeEvidence("erc8004_registration_dryrun.json", dryReport);
-    dryReport.evidenceFile = evidenceFile;
+    if (flags.has("write-dry-run")) {
+      const evidenceFile = writeEvidence("runs/erc8004_registration_dryrun.json", dryReport);
+      dryReport.evidenceFile = evidenceFile;
+    }
     console.log(JSON.stringify(dryReport, null, 2));
     return dryReport;
   }

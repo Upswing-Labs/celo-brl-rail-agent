@@ -96,7 +96,7 @@ function weiToCeloString(wei) {
 }
 
 export async function runAltanaSpendGuard(argv = process.argv.slice(2)) {
-  const { options, isLive } = parseCliArgs(argv);
+  const { flags, options, isLive } = parseCliArgs(argv);
   const ttlHours = Number(options["ttl-hours"] || "24");
   const expiry = Math.floor(Date.now() / 1000) + Math.max(1, ttlHours) * 3600;
   const permissions = buildZeroRuinSessionPermissions();
@@ -135,8 +135,10 @@ export async function runAltanaSpendGuard(argv = process.argv.slice(2)) {
         "CELO_AGENT_KEY_FILE=<path-to-key.json> node scripts/run_altana_spend_guard.mjs --live",
       timestamp: new Date().toISOString(),
     };
-    const evidenceFile = writeEvidence("altana_spend_guard_dryrun.json", dryReport);
-    dryReport.evidenceFile = evidenceFile;
+    if (flags.has("write-dry-run")) {
+      const evidenceFile = writeEvidence("runs/altana_spend_guard_dryrun.json", dryReport);
+      dryReport.evidenceFile = evidenceFile;
+    }
     console.log(safeJsonStringify(dryReport));
     return dryReport;
   }
@@ -282,11 +284,15 @@ export async function runAltanaSpendGuard(argv = process.argv.slice(2)) {
       celoscanUrl: revokeResult.transactionHash ? `https://celoscan.io/tx/${revokeResult.transactionHash}` : null,
     },
     postRevokeAgentAttempt: postRevokeOutcome,
-    altanaExplorerUrl: `https://explorer.altana.network/wallet/${wallet.address}`,
+    altanaExplorerUrl: `https://explorer.altana.network/account/${wallet.address}`,
     timestamp: new Date().toISOString(),
   };
 
-  const evidenceFile = writeEvidence("altana_spend_guard_proof.json", liveProof);
+  const tsSlug = new Date().toISOString().replace(/[:.]/g, "-");
+  const targetFilename = flags.has("overwrite-evidence")
+    ? "altana_spend_guard_proof.json"
+    : `runs/altana_spend_guard_${tsSlug}.json`;
+  const evidenceFile = writeEvidence(targetFilename, liveProof);
   liveProof.evidenceFile = evidenceFile;
   console.log(safeJsonStringify(liveProof));
   return liveProof;

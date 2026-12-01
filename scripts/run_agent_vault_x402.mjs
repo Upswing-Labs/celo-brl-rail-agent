@@ -12,7 +12,7 @@
  *     live server-side Agent Card spend-limit enforcement (`limit_reached`, $0 spent).
  *
  * Security: Reads `AGENT_VAULT_API_KEY` (or `SELF_AGENT_PAY_API_KEY`) strictly from env or
- * `../../../secrets/survivor.env` — NEVER prints, logs, or writes it to evidence.
+ * `LOCAL_ENV_FILE` / `.env` — NEVER prints, logs, or writes it to evidence.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -22,7 +22,7 @@ import {
   AGENT_VAULT_API_URL,
   AGENT_VAULT_PROXY_URL,
   CELO_CHAIN_ID,
-  DEFAULT_SURVIVOR_ENV_PATH,
+  DEFAULT_LOCAL_ENV_PATH,
   PROJECT_ROOT,
   USEBUY_GATEWAY,
   getSecretFromEnvOrFile,
@@ -106,7 +106,7 @@ function sanitizeBuyResponse(parsed) {
 
 export async function runAgentVaultX402(argv = process.argv.slice(2)) {
   const { flags, options, isLive } = parseCliArgs(argv);
-  const envFile = options["env-file"] || DEFAULT_SURVIVOR_ENV_PATH;
+  const envFile = options["env-file"] || DEFAULT_LOCAL_ENV_PATH;
   const demoSite = (options["demo-site"] || DEFAULT_DEMO_SITE).trim();
   const buyUrl = (options["buy-url"] || DEFAULT_BUY_URL).trim();
   const query = options.query || DEFAULT_QUERY;
@@ -123,7 +123,7 @@ export async function runAgentVaultX402(argv = process.argv.slice(2)) {
     envFile,
   });
   if (!apiKeyLookup.value) {
-    throw new Error("Missing AGENT_VAULT_API_KEY in env or ../../../secrets/survivor.env");
+    throw new Error("Missing AGENT_VAULT_API_KEY in env or LOCAL_ENV_FILE (.env)");
   }
   const apiKey = apiKeyLookup.value;
   const proxyOrigin = proxyHttpOrigin(options["proxy-url"] || AGENT_VAULT_PROXY_URL);

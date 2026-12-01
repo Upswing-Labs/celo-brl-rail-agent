@@ -40,6 +40,7 @@ import {
 } from "../scripts/lib/attribution.mjs";
 import { runRegisterErc8004 } from "../scripts/register_erc8004.mjs";
 import {
+  evaluateCorridorUsdCap,
   runTextileCorridor,
   validateIndependentRecipient,
   validateTextileExecutionPlan,
@@ -958,7 +959,7 @@ test("Track 3 & Track 4 1-click finalizers: linked Self Agent ID verification/co
     const fakeCfToken = "cf_unit_test_secret_token_never_leak_999";
     const fakeAvKey = "av_unit_test_secret_key_never_leak_888";
     const fakeWhSecret = "whsec_unit_test_secret_never_leak_777";
-    const tempEnvFile = path.join(sandboxDir, "test_survivor.env");
+    const tempEnvFile = path.join(sandboxDir, "test_local.env");
     fs.writeFileSync(
       tempEnvFile,
       `CLOUDFLARE_API_TOKEN=${fakeCfToken}\nAGENT_VAULT_API_KEY=${fakeAvKey}\nAGENT_VAULT_WEBHOOK_SECRET=${fakeWhSecret}\n`,
@@ -1244,4 +1245,95 @@ test("Public-goods payout script runs in DRY_RUN with verified CeloPG Safe and b
     () => runPublicGoodsPayout(["--token", "usdt", "--amount", "5.00", "--max-amount", "1.0"]),
     /exceeds --max-amount cap/i
   );
+});
+
+test("Textile wbrl-usdt USD spend-cap converts wBRL to USD cleanly (default 6.00 wBRL passes; 35.00 wBRL blocks)", async () => {
+  // Pure helper unit assertions
+  const within = evaluateCorridorUsdCap({
+    pairKey: "wbrl-usdt",
+    amountHuman: "6.00",
+    maxCapUsd: 5.0,
+    indicativeBuyAtomic: "1072338", // ~$1.07 USDt
+  });
+  assert.ok(within.estimatedSellUsd > 1.0 && within.estimatedSellUsd < 1.2);
+  assert.ok(within.maxCapSellAtomic > 25n * 10n ** 18n);
+
+  assert.throws(
+    () =>
+      evaluateCorridorUsdCap({
+        pairKey: "wbrl-usdt",
+        amountHuman: "35.00",
+        maxCapUsd: 5.0,
+        indicativeBuyAtomic: "6250000", // ~$6.25 USDt > $5 cap
+      }),
+    /exceeds --max-usd cap/i
+  );
+
+  // End-to-end DRY_RUN with mocked Textile levels & preview (default 6.00 wBRL must NOT crash!)
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url.includes("/v2/rfq/levels")) {
+      return new Response(JSON.stringify(MOCK_TEXTILE_LEVELS), { status: 200 });
+    }
+    if (url.includes("/v2/rfq/preview")) {
+      return new Response(JSON.stringify({ data: { buyAmount: "1045248" } }), { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+  try {
+    const dryWbrl = await runTextileCorridor(["--pair", "wbrl-usdt"]);
+    assert.equal(dryWbrl.mode, "DRY_RUN");
+    assert.equal(dryWbrl.pair, "wbrl-usdt");
+    assert.equal(dryWbrl.sellAmountHuman, "6.00");
+    assert.ok(dryWbrl.spendGuard.estimatedSellUsd < 5.0);
+    assert.equal(dryWbrl.evidenceFile, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Worker GET /altana, GET /api/proofs, POST /mcp, /agent.json endpoints, and updated 10-TX dashboard HTML", async () => {
+  const { fetchFn } = makeMockFetch();
+  const worker = createWorker({ fetchFn });
+
+  const rAltana = await worker.fetch(new Request("https://upswing-brlrail.upswing-labs.workers.dev/altana"));
+  assert.equal(rAltana.status, 200);
+  const dAltana = await rAltana.json();
+  assert.equal(dAltana.smartWallet.address, "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7");
+  assert.match(dAltana.smartWallet.explorerUrl, /\/account\//);
+  assert.equal(dAltana.liveProofs.productReviewIssue, "https://github.com/altananetwork/altana-sdk/issues/177");
+
+  const rProofs = await worker.fetch(new Request("https://upswing-brlrail.upswing-labs.workers.dev/api/proofs"));
+  assert.equal(rProofs.status, 200);
+  const dProofs = await rProofs.json();
+  assert.equal(
+    dProofs.track1TextileCorridor.independentPublicGoodsPayout.txHash,
+    "0x84ac81342828ec2192468127b173640f507b35131e3961d50ce131992ba96382"
+  );
+
+  const rAgent = await worker.fetch(new Request("https://upswing-brlrail.upswing-labs.workers.dev/agent.json"));
+  const dAgent = await rAgent.json();
+  const urls = dAgent.endpoints.map((e) => e.url);
+  assert.ok(urls.some((u) => u.endsWith("/api/corridor/preview")));
+  assert.ok(urls.some((u) => u.endsWith("/api/proofs")));
+  assert.ok(urls.some((u) => u.endsWith("/altana")));
+
+  const rMcp = await worker.fetch(
+    new Request("https://upswing-brlrail.upswing-labs.workers.dev/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    })
+  );
+  assert.equal(rMcp.status, 200);
+  const dMcp = await rMcp.json();
+  assert.equal(dMcp.result.tools.length, 4);
+
+  const rDash = await worker.fetch(new Request("https://upswing-brlrail.upswing-labs.workers.dev/"));
+  const html = await rDash.text();
+  assert.match(html, /9 TRACK TXs/);
+  assert.match(html, /10 VERIFIED MAINNET TXs/i);
+  assert.match(html, /0x84ac81342828ec2192468127b173640f507b35131e3961d50ce131992ba96382/);
+  assert.match(html, /altana-sdk\/issues\/177/);
 });

@@ -47,6 +47,8 @@
       "usdt_to_wbrl_tx": "0x3eefef659ce588a92c4ab341b87e786e95dd3aa78878e6d001dc5d6283614e45",
       "wbrl_to_usdt_tx": "0x5d1a7051d8538a1e8bfb269d814fa1b394bcd9c36ff447519a85ea6c5816a061",
       "usdt_to_celo_tx": "0x07238caef267c696c2291b0d567c7d3d4ea17465cc92ce9412c7b67e8dbe42d9",
+      "independent_public_goods_payout_tx": "0x84ac81342828ec2192468127b173640f507b35131e3961d50ce131992ba96382",
+      "independent_public_goods_recipient": "0x85910bE70D7eBF149918ed96eF8BE175A0639c33",
       "erc8021_verified": true
     },
     "track2_altana_smart_wallet": {
@@ -55,7 +57,8 @@
       "grant_session_tx": "0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401",
       "in_cap_exec_tx": "0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109",
       "kill_switch_revoke_tx": "0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1",
-      "post_revoke_blocked": true
+      "post_revoke_blocked": true,
+      "product_review_issue": "https://github.com/altananetwork/altana-sdk/issues/177"
     },
     "track3_self_agent_x402": {
       "agent_id": "231",

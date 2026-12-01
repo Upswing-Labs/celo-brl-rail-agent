@@ -76,7 +76,7 @@ function inspectTokenCatalogForLeaks(catalog) {
 }
 
 export async function runAgentVault(argv = process.argv.slice(2)) {
-  const { options, isLive } = parseCliArgs(argv);
+  const { flags, options, isLive } = parseCliArgs(argv);
   const targetSite = (options.url || DEFAULT_TARGET_SITE).trim();
   const targetHost = new URL(targetSite).hostname;
 
@@ -168,8 +168,11 @@ export async function runAgentVault(argv = process.argv.slice(2)) {
         `SELF_AGENT_PAY_API_KEY=<av_...> node scripts/run_agent_vault.mjs --url "${targetSite}" --live`,
       timestamp: new Date().toISOString(),
     };
-    const evidenceFile = writeEvidence("agent_vault_dryrun.json", dryReport);
-    return { ...dryReport, evidenceFile };
+    if (flags.has("write-dry-run")) {
+      const evidenceFile = writeEvidence("runs/agent_vault_dryrun.json", dryReport);
+      return { ...dryReport, evidenceFile };
+    }
+    return dryReport;
   }
 
   const apiKey = (process.env.SELF_AGENT_PAY_API_KEY || "").trim();

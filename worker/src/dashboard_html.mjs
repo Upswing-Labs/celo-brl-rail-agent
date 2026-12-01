@@ -218,30 +218,36 @@ export function renderDashboardHtml(cfg, corridor, { CONTRACTS, LIVE_MAINNET_PRO
     <div class="card-head">
       <h2>Live Mainnet Proof Ledger · All 4 Loops House Tracks Executed on Celo (42220)</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <span class="pill live"><span class="dot"></span>8 VERIFIED MAINNET TXs</span>
+        <span class="pill live"><span class="dot"></span>9 TRACK TXs · 10 VERIFIED MAINNET TXs</span>
         <a class="pill" href="/api/proofs" target="_blank">/api/proofs JSON ↗</a>
       </div>
+    </div>
+    <div style="font-size:.76rem;color:var(--muted);margin:-6px 0 12px">
+      9 live track execution TXs across all 4 sponsor tracks + 1 ERC-8004 Agent <span class="mono">#10154</span> registration TX = <strong>10 Verified Celo Mainnet TXs</strong>.
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
       <div class="sim-stat" style="border-color:rgba(252,255,82,.25)">
         <div class="k">Track 1 · Textile FX Corridor</div>
         <div style="font-weight:700;margin:4px 0" class="accent-y">1.10 USDt ↔ 6.194 wBRL · $0.0018 Spread</div>
-        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Full round-trip + CELO gas top-up · 3/3 TXs ERC-8021 <span class="mono">celo_3eb0fab28eb0</span> verified.</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Round-trip + CELO gas + independent CeloPG Safe payout · 4/4 TXs ERC-8021 <span class="mono">celo_3eb0fab28eb0</span> verified.</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track1TextileCorridor.usdtToWbrlTx}" target="_blank">USDt→wBRL ↗</a>
           <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track1TextileCorridor.wbrlToUsdtTx}" target="_blank">wBRL→USDt ↗</a>
           <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track1TextileCorridor.usdtToCeloTx}" target="_blank">USDt→CELO ↗</a>
+          <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track1TextileCorridor.independentPublicGoodsPayout.txHash}" target="_blank">CeloPG Donation ↗</a>
         </div>
       </div>
       <div class="sim-stat" style="border-color:rgba(16,185,129,.25)">
-        <div class="k">Track 2 · Altana EIP-7702 Smart Wallet</div>
+        <div class="k">Altana EIP-7702 Smart Wallet</div>
         <div style="font-weight:700;margin:4px 0" class="accent-g">Grant → Exec → 1-Tx Kill-Switch Blocked</div>
-        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Wallet <span class="mono">0xcF1E...64a7</span> · Post-revoke attempt rejected (<span class="mono">Key hash unknown</span>).</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Wallet <span class="mono">0xcF1E...64a7</span> · Post-revoke attempt rejected (<span class="mono">Key hash unknown</span>) · SDK review filed.</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <a class="pill" href="${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.explorerUrl}" target="_blank">Altana Explorer ↗</a>
           <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.grantSessionTx}" target="_blank">Grant ↗</a>
           <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.inCapExecutionTx}" target="_blank">Exec ↗</a>
           <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.killSwitchRevokeTx}" target="_blank">Revoke ↗</a>
+          <a class="pill" href="${LIVE_MAINNET_PROOFS.track2AltanaSmartWallet.productReviewIssue}" target="_blank">Review #177 ↗</a>
+          <a class="pill" href="/altana" target="_blank">/altana ↗</a>
         </div>
       </div>
       <div class="sim-stat" style="border-color:rgba(16,185,129,.35)">
@@ -255,9 +261,9 @@ export function renderDashboardHtml(cfg, corridor, { CONTRACTS, LIVE_MAINNET_PRO
         </div>
       </div>
       <div class="sim-stat" style="border-color:rgba(252,255,82,.35)">
-        <div class="k">Track 4 · Agent Vault (Zero-Credential Proxy)</div>
-        <div style="font-weight:700;margin:4px 0" class="accent-y">Proxied Login + $0.005 Paid + 403 Cap Block</div>
-        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px"><span class="mono">github.com/login</span> redacted enclave + live <span class="mono">limit_reached (per_txn)</span> on $0.019 call.</div>
+        <div class="k">Agent Vault (Zero-Credential Proxy)</div>
+        <div style="font-weight:700;margin:4px 0" class="accent-y">Proxied Login Fill + $0.005 Paid + 403 Cap Block</div>
+        <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px"><span class="mono">github.com/login</span> mock-token fill + redacted enclave (<span class="mono">sensitive_data_blocked</span>) + live <span class="mono">limit_reached (per_txn)</span> on $0.019.</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <a class="pill" href="https://celoscan.io/tx/${LIVE_MAINNET_PROOFS.track4AgentVault.x402SettlementTx}" target="_blank">x402 TX ↗</a>
           <a class="pill" href="/agent-vault" target="_blank">/agent-vault ↗</a>
@@ -430,11 +436,11 @@ curl -i "${cfg.publicUrl}/v1/x402/guard-check?target=${CONTRACTS.TEXTILE_LIMIT_O
 
     <div class="card">
       <div class="card-head">
-        <h2>Track 4 · Agent Vault (Zero-Credential Proxy + x402 Wallet)</h2>
+        <h2>Agent Vault (Zero-Credential Proxy + x402 Wallet)</h2>
         <span class="tag">MOCK TOKENS ONLY</span>
       </div>
       <div style="font-size:.83rem;color:var(--muted);margin-bottom:12px">
-        Agents sign in to regular websites (e.g. <span class="mono">${cfg.agentVaultTargetSite}</span>) using <span class="mono">av_login_*</span> mock tokens inside Agent Vault&rsquo;s URL-locked enclave and pay x402 on Celo via <span class="mono">av_wallet_*</span> &mdash; zero passwords or card numbers ever touch LLM context.
+        Agents fill regular website login forms (e.g. <span class="mono">${cfg.agentVaultTargetSite}</span>) strictly with <span class="mono">av_login_*</span> mock tokens inside Agent Vault&rsquo;s URL-locked enclave (post-fill screenshots redacted &amp; DOM blocked) and pay x402 on Celo via <span class="mono">av_wallet_*</span> &mdash; zero passwords or card numbers ever touch LLM context.
       </div>
       <div class="guard-list">
         <div class="guard-item">
@@ -461,9 +467,12 @@ curl -i "${cfg.publicUrl}/v1/x402/guard-check?target=${CONTRACTS.TEXTILE_LIMIT_O
     <div>
       <a href="/health">/health</a> ·
       <a href="/agent.json">/agent.json</a> ·
+      <a href="/api/proofs">/api/proofs</a> ·
+      <a href="/altana">/altana</a> ·
       <a href="/self-agent">/self-agent</a> ·
       <a href="/agent-vault">/agent-vault</a> ·
       <a href="/api/corridor/live">/api/corridor/live</a> ·
+      <a href="/api/corridor/preview?pair=usdt-wbrl&amp;amount=1.10">/api/corridor/preview</a> ·
       <a href="${cfg.repoUrl}" target="_blank">Upswing-Labs/celo-brl-rail-agent</a>
     </div>
   </footer>

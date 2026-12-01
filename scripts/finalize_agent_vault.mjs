@@ -5,12 +5,12 @@
  * Cuts Owner post-vault-setup verification to ONE command:
  *   Dry-run (safe, zero API keys required):
  *     node scripts/finalize_agent_vault.mjs --demo-site https://github.com/login --dry-run
- *   Live (uses AGENT_VAULT_API_KEY or SELF_AGENT_PAY_API_KEY from ../../../secrets/survivor.env):
+ *   Live (uses AGENT_VAULT_API_KEY or SELF_AGENT_PAY_API_KEY from process.env or LOCAL_ENV_FILE / .env):
  *     node scripts/finalize_agent_vault.mjs --demo-site https://github.com/login --webhook-secret-env --live
  *
  * Security guarantee:
  * - Reads `AGENT_VAULT_API_KEY` (or `SELF_AGENT_PAY_API_KEY`) and optional `AGENT_VAULT_WEBHOOK_SECRET`
- *   strictly from process.env or `../../../secrets/survivor.env` — NEVER prints, logs, or writes them.
+ *   strictly from process.env or `LOCAL_ENV_FILE` / `.env` — NEVER prints, logs, or writes them.
  * - Asserts ZERO raw credentials (passwords, card PANs, private keys) appear in token catalogs or evidence.
  */
 import fs from "node:fs";
@@ -21,7 +21,7 @@ import {
   AGENT_VAULT_MCP_URL,
   AGENT_VAULT_PROXY_URL,
   CELO_CHAIN_ID,
-  DEFAULT_SURVIVOR_ENV_PATH,
+  DEFAULT_LOCAL_ENV_PATH,
   PROJECT_ROOT,
   USEBUY_GATEWAY,
   WORKER_URL,
@@ -241,7 +241,7 @@ export async function runFinalizeAgentVault(
   const { flags, options, isLive } = parseCliArgs(argv);
   const projectRoot = deps.projectRoot || PROJECT_ROOT;
   const fetchFn = deps.fetchFn || ((u, init) => fetch(u, init));
-  const envFile = options["env-file"] || deps.envFile || DEFAULT_SURVIVOR_ENV_PATH;
+  const envFile = options["env-file"] || deps.envFile || DEFAULT_LOCAL_ENV_PATH;
   const envObj = deps.env || process.env;
   const demoSite = (options["demo-site"] || options.url || DEFAULT_DEMO_SITE).trim();
   const demoUrl = new URL(demoSite);
@@ -370,7 +370,7 @@ export async function runFinalizeAgentVault(
   // ── LIVE VERIFICATION MODE ──────────────────────────────────────────────────
   if (!apiKeyLookup.value) {
     throw new Error(
-      `Live Agent Vault verification requires AGENT_VAULT_API_KEY (or SELF_AGENT_PAY_API_KEY) in process.env or ../../../secrets/survivor.env.`
+      `Live Agent Vault verification requires AGENT_VAULT_API_KEY (or SELF_AGENT_PAY_API_KEY) in process.env or LOCAL_ENV_FILE (.env).`
     );
   }
 

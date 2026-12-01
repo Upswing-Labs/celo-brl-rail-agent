@@ -8,6 +8,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "test": "node --test ../tests/test_worker_and_scripts.mjs",
     "register:dry": "node register_erc8004.mjs",
     "register:live": "node register_erc8004.mjs --live",
     "corridor:dry": "node run_textile_corridor.mjs",

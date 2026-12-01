@@ -1,7 +1,7 @@
 /**
  * Upswing BRL-Rail Agent — ERC-8004 Metadata & x402 v2 Challenge Builders.
  */
-import { CELO_CAIP2, CONTRACTS, SELF_VERIFIED_X402_PRICING, X402_ASSETS } from "./constants.mjs";
+import { CELO_CAIP2, CONTRACTS, LIVE_MAINNET_PROOFS, SELF_VERIFIED_X402_PRICING, X402_ASSETS } from "./constants.mjs";
 import { SELF_API_BASE, SELF_CONTRACTS, SELF_HEADERS } from "./self_agent_id.mjs";
 import { AGENT_VAULT_ENDPOINTS } from "./agent_vault.mjs";
 
@@ -134,6 +134,10 @@ export function buildAgentMetadata(cfg) {
         endpoint: `${cfg.publicUrl}/agent-vault`,
       },
       {
+        name: "altana-smart-wallet",
+        endpoint: `${cfg.publicUrl}/altana`,
+      },
+      {
         name: "MCP",
         endpoint: `${cfg.publicUrl}/mcp`,
         version: "2025-06-18",
@@ -149,6 +153,24 @@ export function buildAgentMetadata(cfg) {
         name: "Live Corridor Telemetry (Free)",
         method: "GET",
         url: `${cfg.publicUrl}/api/corridor/live`,
+        pricing: "free",
+      },
+      {
+        name: "Live Textile RFQ Preview (Free, Read-Only Edge Proxy)",
+        method: "GET",
+        url: `${cfg.publicUrl}/api/corridor/preview`,
+        pricing: "free",
+      },
+      {
+        name: "Verified Celo Mainnet Proof Ledger (All 4 Loops House Tracks)",
+        method: "GET",
+        url: `${cfg.publicUrl}/api/proofs`,
+        pricing: "free",
+      },
+      {
+        name: "Altana EIP-7702 Smart Agentic Wallet Status & Kill-Switch Proof",
+        method: "GET",
+        url: `${cfg.publicUrl}/altana`,
         pricing: "free",
       },
       {
@@ -282,6 +304,50 @@ export function buildAgentMetadata(cfg) {
         },
       ],
     },
+  };
+}
+
+export function buildAltanaStatus(cfg, nowMs = Date.now()) {
+  const proof = LIVE_MAINNET_PROOFS.track2AltanaSmartWallet;
+  return {
+    service: "upswing-brlrail-agent",
+    track: "Smart Agentic Wallets (Altana EIP-7702)",
+    chainId: cfg.chainId,
+    network: CELO_CAIP2,
+    attributionTag: cfg.attributionTag,
+    contracts: {
+      keyStore: CONTRACTS.ALTANA_KEYSTORE,
+      keyStoreController: CONTRACTS.ALTANA_KEYSTORE_CONTROLLER,
+      orchestrator: CONTRACTS.ALTANA_ORCHESTRATOR,
+      accountImplementation: CONTRACTS.ALTANA_ACCOUNT_IMPL,
+    },
+    smartWallet: {
+      address: proof.walletAddress,
+      explorerUrl: proof.explorerUrl,
+      status: proof.status,
+    },
+    liveProofs: {
+      grantSessionTx: proof.grantSessionTx,
+      grantSessionCeloscan: `https://celoscan.io/tx/${proof.grantSessionTx}`,
+      inCapExecutionTx: proof.inCapExecutionTx,
+      inCapExecutionCeloscan: `https://celoscan.io/tx/${proof.inCapExecutionTx}`,
+      killSwitchRevokeTx: proof.killSwitchRevokeTx,
+      killSwitchRevokeCeloscan: `https://celoscan.io/tx/${proof.killSwitchRevokeTx}`,
+      postRevokeBlocked: proof.postRevokeBlocked,
+      productReviewIssue: proof.productReviewIssue,
+    },
+    spendGuardPolicy: {
+      dailyCaps: { usdt: "5.00", wbrl: "30.00", celo: "0.50" },
+      allowlistedContracts: [
+        CONTRACTS.USDT,
+        CONTRACTS.WBRL,
+        CONTRACTS.TEXTILE_LIMIT_ORDER_REACTOR,
+        CONTRACTS.TEXTILE_VAULT_ORDER_EXECUTOR,
+        CONTRACTS.PERMIT2,
+      ],
+      killSwitch: "1-tx revokeSession() on Account + KeyStore",
+    },
+    checkedAt: new Date(nowMs).toISOString(),
   };
 }
 
