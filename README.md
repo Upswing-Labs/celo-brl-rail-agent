@@ -15,7 +15,7 @@
 - **The Job Done End-to-End:**
   1. **Zero-Friction USD₮ → BRL Remittance (`Textile FX`):** Converts USD₮ revenue into Ripio `wBRL` on Celo Mainnet with firm RFQ quotes (2 bps fee folded in, live round-trip spread proven at **`$0.0018`** on `1.10 USD₮ → 6.194 wBRL → 1.098 USD₮`) and deep-links straight to Ripio PIX off-ramp.
   2. **Bounded Autonomous Treasury (`Altana EIP-7702`):** Runs autonomous corridor & gas top-up actions under an onchain KeyStore session key (`0xcF1E...64a7`) with strict daily spend caps, contract allowlists, TTL expiry, and a 1-tx emergency kill-switch (`revokeSession()`).
-  3. **Human-Verified Machine API (`Self Agent ID #231` + `Celo x402`):** Monetizes live BRL corridor intelligence & pre-trade safety checks via `api.x402.celo.org` while cryptographically rejecting unverified bots (`HTTP 403`), granting `60%` fee discounts (`$0.002` vs `$0.005`) to ZK-passport-verified human-backed agents, and enforcing a shared per-human ZK nullifier daily quota (`worker/src/self_agent_id.mjs:336-561`, `worker/src/index.mjs:710-832`).
+  3. **Human-Verified Machine API (`Self Agent ID #231` + `Celo x402`):** Monetizes live BRL corridor intelligence via `api.x402.celo.org` with explicit two-tier route separation: `/v1/x402/verified-fx-quote` (`worker/src/index.mjs#L710-L835`) is strictly fail-closed (`HTTP 403 DENIED_UNVERIFIED_AGENT` for unsigned or unregistered callers; `60%` fee discount at `$0.002` + fail-closed per-isolate in-memory ZK nullifier daily quota in `worker/src/self_agent_id.mjs#L336-L569`, with KV/Durable Object upgrade path for multi-PoP global state), while `/v1/x402/fx-quote` remains intentionally open at the standard `$0.005` rate (applying the `60%` discount when valid Self headers are present and surfacing `X-Self-Verification-Error` on invalid headers).
   4. **Zero-Credential Ops & Paid Intel (`Agent Vault`):** Executes zero-credential proxied login fills on `https://github.com/login` inside Agent Vault's URL-locked proxy enclave (`av_login_github_*` mock tokens only; `filledFieldKinds: [login_username, login_password]`, `deniedCount: 0`, post-fill screenshot redacted & DOM snapshot blocked with `sensitive_data_blocked`), buys live Celo/BRL market intelligence on `gateway.usebuy.ai` (`$0.005 USD₮` via `av_wallet_37qq8`), and enforces hard per-transaction spending caps (`HTTP 403 limit_reached`, `limitReason: "per_txn"` on `$0.019`).
 - **Concrete Savings vs. Status Quo:**
   - **Money:** Saves **`+R$ 25.10 (+$4.45)` per `$100` payout** (`+R$ 251 / +$44.50` per `$1,000`) compared to traditional 4.5% international wire / PayPal / SWIFT + IOF conversion (`>96%` FX cost reduction).
@@ -177,7 +177,13 @@ curl -s "https://upswing-brlrail.upswing-labs.workers.dev/api/corridor/preview?p
 # Inspect HTTP 402 x402 v2 payment challenge (USDt EIP-3009 + wBRL "Real Brasileño" Permit2 + eip2612GasSponsoring)
 curl -i "https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/fx-quote?amountUsd=100"
 curl -i "https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/guard-check?target=0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3&amountUsd=25"
+
+# Reproducible Self Agent ID Live Gate Probe (ZERO passport, ZERO private keys, ZERO npm install):
+# Generates a fresh throwaway Ed25519 key in memory, signs per @selfxyz/agent-sdk spec, hits the live Worker,
+# and proves live Celo Mainnet SelfAgentRegistry lookup -> HTTP 403 `self_agent_not_verified_onchain`!
+node scripts/probe_self_gate_live.mjs
 ```
+*(Saved live proof receipt: [`evidence/self_agent_live_signed_403_proof.json`](./evidence/self_agent_live_signed_403_proof.json). Note: `SELF_CONTRACTS.SEPOLIA_REGISTRY` in `self_agent_id.mjs` is kept purely as a static reference constant; production runtime defaults exclusively to Celo Mainnet `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`.)*
 
 ### 3. Run Celo Mainnet Scripts (Safe Dry-Run by Default, `--live` to Broadcast)
 

@@ -1337,3 +1337,38 @@ test("Worker GET /altana, GET /api/proofs, POST /mcp, /agent.json endpoints, and
   assert.match(html, /0x84ac81342828ec2192468127b173640f507b35131e3961d50ce131992ba96382/);
   assert.match(html, /altana-sdk\/issues\/177/);
 });
+
+test("Self Agent ID fail-closed zero-nullifier guard, standard-route verification error header, and zero-passport live probe", async () => {
+  const { createSelfAgentService } = await import("../worker/src/self_agent_id.mjs");
+  const { runLiveSelfGateProbe } = await import("../scripts/probe_self_gate_live.mjs");
+
+  const svc = createSelfAgentService({ nowFn: () => 1795750000000 });
+  for (const badNullifier of ["0", "", null, undefined, "0x0000000000000000"]) {
+    const q = svc.checkAndConsumeHumanQuota({
+      nullifier: badNullifier,
+      agentId: "231",
+      agentAddress: "0xb2861B3C39B36174956415Ff12c0419cC072D0a0",
+      dailyLimit: 3,
+      consume: false,
+    });
+    assert.equal(q.allowed, false, `Expected fail-closed denial for nullifier=${String(badNullifier)}`);
+    assert.equal(q.code, "self_agent_nullifier_missing");
+    assert.equal(q.scope, "per_isolate_in_memory");
+  }
+
+  const { fetchFn } = makeSelfRegistryMockFetch();
+  const worker = createWorker({ fetchFn });
+  const probeReport = await runLiveSelfGateProbe({
+    workerUrl: "https://upswing-brlrail.upswing-labs.workers.dev",
+    fetchFn: (url, init) => worker.fetch(new Request(url, init)),
+  });
+  assert.equal(probeReport.allGatesPassed, true);
+  assert.equal(probeReport.probes.unsignedVerifiedRoute.httpStatus, 403);
+  assert.equal(probeReport.probes.signedThrowawayUnregisteredVerifiedRoute.httpStatus, 403);
+  assert.equal(probeReport.probes.signedThrowawayUnregisteredVerifiedRoute.error, "self_agent_not_verified_onchain");
+  assert.equal(probeReport.probes.standardOpenRouteWithUnregisteredSelfHeaders.httpStatus, 402);
+  assert.equal(
+    probeReport.probes.standardOpenRouteWithUnregisteredSelfHeaders.verificationErrorHeader,
+    "self_agent_not_verified_onchain"
+  );
+});

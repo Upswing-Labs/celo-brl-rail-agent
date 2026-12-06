@@ -738,12 +738,15 @@ export function createWorker(deps = {}) {
             consume: false,
           });
           if (!quotaPeek.allowed) {
+            const isMissingNullifier = quotaPeek.code === "self_agent_nullifier_missing";
             return jsonResponse(
               {
-                error: "human_nullifier_quota_exceeded",
-                detail: `Daily subsidized institutional FX quota (${quotaPeek.dailyLimit}/day per verified human) exhausted across agents sharing human nullifier ${quotaPeek.nullifier}.`,
+                error: isMissingNullifier ? "self_agent_nullifier_missing" : "human_nullifier_quota_exceeded",
+                detail: isMissingNullifier
+                  ? "Verified agent returned a zero/missing ZK human nullifier (fail-closed denial)."
+                  : `Daily subsidized institutional FX quota (${quotaPeek.dailyLimit}/day per verified human, per-isolate in-memory bucket) exhausted for nullifier ${quotaPeek.nullifier}.`,
                 selfIdentity: {
-                  verified: true,
+                  verified: !isMissingNullifier,
                   agentId: selfCheck.agentId,
                   agentAddress: selfCheck.agentAddress,
                   nullifier: selfCheck.nullifier,
@@ -751,9 +754,9 @@ export function createWorker(deps = {}) {
                 humanQuota: quotaPeek,
                 standardRateRoute: `${cfg.publicUrl}/v1/x402/fx-quote`,
               },
-              429,
+              isMissingNullifier ? 403 : 429,
               {
-                "X-Self-Agent-Verified": "true",
+                "X-Self-Agent-Verified": isMissingNullifier ? "false" : "true",
                 "X-Self-Agent-Id": String(selfCheck.agentId),
                 "X-Self-Human-Quota-Remaining": "0",
               }
@@ -872,7 +875,12 @@ export function createWorker(deps = {}) {
                   "X-Self-Agent-Id": String(selfCheck.agentId),
                   "X-Self-Discount-Applied": `${SELF_VERIFIED_X402_PRICING.discountPct}%`,
                 }
-              : {},
+              : selfCheck && !selfCheck.valid
+                ? {
+                    "X-Self-Agent-Verified": "false",
+                    "X-Self-Verification-Error": String(selfCheck.code || "self_agent_invalid"),
+                  }
+                : {},
             computePayload: async () => {
               const corridor = await fetchLiveCorridor(cfg);
               if (strict && corridor.source !== "live_textile_rfq") {

@@ -506,23 +506,28 @@ export function createSelfAgentService({ fetchFn, nowFn = () => Date.now(), cach
 
   /**
    * Enforces per-human daily subsidized quota keyed by ZK nullifier (NOT agent address).
-   * Two distinct agents backed by the same human share ONE quota bucket!
+   * Fail-closed on missing/zero nullifiers ("0", "", or 0x00..00).
+   * Scope note ($0 Cloudflare Workers Free Tier): stored in an in-isolate Map (resets across
+   * isolate recycles/PoPs); production multi-PoP deployments bind Cloudflare KV or a Durable Object.
    */
   function checkAndConsumeHumanQuota({ nullifier, agentId, agentAddress, dailyLimit = DEFAULT_HUMAN_DAILY_QUOTA, consume = true }) {
-    const nullStr = String(nullifier || "0");
-    if (nullStr === "0") {
+    const nullStr = String(nullifier ?? "").trim();
+    const isZeroNullifier = !nullStr || nullStr === "0" || /^0x0+$/i.test(nullStr);
+    const dayUtc = utcDayKey(nowFn());
+    if (isZeroNullifier) {
       return {
-        allowed: true,
+        allowed: false,
+        code: "self_agent_nullifier_missing",
+        scope: "per_isolate_in_memory",
         sharedAcrossHumanAgents: false,
         dailyLimit,
         used: 0,
-        remaining: dailyLimit,
-        dayUtc: utcDayKey(nowFn()),
-        nullifier: nullStr,
+        remaining: 0,
+        dayUtc,
+        nullifier: nullStr || "0",
         agentsSeenToday: [],
       };
     }
-    const dayUtc = utcDayKey(nowFn());
     const bucketKey = `${nullStr}:${dayUtc}`;
     let bucket = humanQuotaBuckets.get(bucketKey);
     if (!bucket) {
@@ -533,6 +538,8 @@ export function createSelfAgentService({ fetchFn, nowFn = () => Date.now(), cach
     if (bucket.count >= dailyLimit) {
       return {
         allowed: false,
+        code: "human_nullifier_quota_exceeded",
+        scope: "per_isolate_in_memory",
         sharedAcrossHumanAgents: true,
         dailyLimit,
         used: bucket.count,
@@ -550,6 +557,8 @@ export function createSelfAgentService({ fetchFn, nowFn = () => Date.now(), cach
 
     return {
       allowed: true,
+      code: "ok",
+      scope: "per_isolate_in_memory",
       sharedAcrossHumanAgents: true,
       dailyLimit,
       used: bucket.count,
