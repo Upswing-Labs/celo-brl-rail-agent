@@ -1372,3 +1372,31 @@ test("Self Agent ID fail-closed zero-nullifier guard, standard-route verificatio
     "self_agent_not_verified_onchain"
   );
 });
+
+test("Altana post-revoke error classifier distinguishes revocation from network errors and live /altana verifies RPC receipts", async () => {
+  const { classifyPostRevokeError } = await import("../scripts/run_altana_spend_guard.mjs");
+  const { verifyAltanaOnChain } = await import("../scripts/verify_altana_onchain.mjs");
+
+  const revoked = classifyPostRevokeError({ code: "unknown", message: "Key hash 0xb5613b is unknown. Try again" });
+  assert.equal(revoked.blockedAsExpected, true);
+  assert.equal(revoked.errorClass, "session_revoked_or_unknown_key");
+
+  const netErr = classifyPostRevokeError(new Error("fetch failed: ETIMEDOUT"));
+  assert.equal(netErr.blockedAsExpected, false);
+  assert.equal(netErr.errorClass, "network_or_unexpected_error");
+
+  const mockRpcFetch = async () =>
+    new Response(
+      JSON.stringify([
+        { id: 1, result: "0xef01009999999999999999999999999999999999999999" },
+        { id: 2, result: { status: "0x1", blockNumber: "0x501c001", gasUsed: "0x5208", from: "0x1", to: "0x2" } },
+        { id: 3, result: { status: "0x1", blockNumber: "0x501c002", gasUsed: "0x5208", from: "0x1", to: "0x2" } },
+        { id: 4, result: { status: "0x1", blockNumber: "0x501c003", gasUsed: "0x5208", from: "0x1", to: "0x2" } },
+      ]),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  const res = await verifyAltanaOnChain({ rpcUrl: "https://forno.celo.org", fetchFn: mockRpcFetch });
+  assert.equal(res.eip7702Delegated, true);
+  assert.equal(res.allReceiptsConfirmed, true);
+  assert.equal(res.verifiedCount, 3);
+});

@@ -307,7 +307,7 @@ export function buildAgentMetadata(cfg) {
   };
 }
 
-export function buildAltanaStatus(cfg, nowMs = Date.now()) {
+export function buildAltanaStatus(cfg, nowMs = Date.now(), liveOnChainVerification = null) {
   const proof = LIVE_MAINNET_PROOFS.track2AltanaSmartWallet;
   return {
     service: "upswing-brlrail-agent",
@@ -331,13 +331,16 @@ export function buildAltanaStatus(cfg, nowMs = Date.now()) {
       grantSessionCeloscan: `https://celoscan.io/tx/${proof.grantSessionTx}`,
       inCapExecutionTx: proof.inCapExecutionTx,
       inCapExecutionCeloscan: `https://celoscan.io/tx/${proof.inCapExecutionTx}`,
+      inCapExecutionNote: "Allowlisted zero-risk approve(LimitOrderReactor, 0) probe executed via session key.",
       killSwitchRevokeTx: proof.killSwitchRevokeTx,
       killSwitchRevokeCeloscan: `https://celoscan.io/tx/${proof.killSwitchRevokeTx}`,
       postRevokeBlocked: proof.postRevokeBlocked,
       productReviewIssue: proof.productReviewIssue,
     },
+    liveOnChainVerification,
     spendGuardPolicy: {
       dailyCaps: { usdt: "5.00", wbrl: "30.00", celo: "0.50" },
+      expiryTtl: "24h (expiryUnix 1795979137 / 2026-11-29T19:05:37Z, revoked early via kill-switch)",
       allowlistedContracts: [
         CONTRACTS.USDT,
         CONTRACTS.WBRL,
@@ -349,5 +352,64 @@ export function buildAltanaStatus(cfg, nowMs = Date.now()) {
     },
     checkedAt: new Date(nowMs).toISOString(),
   };
+}
+
+function summarizeReceipt(txHash, receipt) {
+  if (!receipt || typeof receipt !== "object") {
+    return { txHash, verifiedOnChain: false, status: "unavailable" };
+  }
+  const ok = String(receipt.status || "").toLowerCase() === "0x1";
+  return {
+    txHash,
+    verifiedOnChain: ok,
+    status: ok ? "success" : String(receipt.status || "failed"),
+    blockNumber: receipt.blockNumber ? Number.parseInt(receipt.blockNumber, 16) : null,
+    from: receipt.from || null,
+    to: receipt.to || null,
+    gasUsed: receipt.gasUsed ? Number.parseInt(receipt.gasUsed, 16) : null,
+  };
+}
+
+export async function buildAltanaStatusLive(cfg, { fetchFn = fetch, nowMs = Date.now() } = {}) {
+  const proof = LIVE_MAINNET_PROOFS.track2AltanaSmartWallet;
+  let liveVerification = { source: "unavailable", verifiedCount: 0, totalExpected: 3 };
+  try {
+    const batch = [
+      { jsonrpc: "2.0", id: 1, method: "eth_getCode", params: [proof.walletAddress, "latest"] },
+      { jsonrpc: "2.0", id: 2, method: "eth_getTransactionReceipt", params: [proof.grantSessionTx] },
+      { jsonrpc: "2.0", id: 3, method: "eth_getTransactionReceipt", params: [proof.inCapExecutionTx] },
+      { jsonrpc: "2.0", id: 4, method: "eth_getTransactionReceipt", params: [proof.killSwitchRevokeTx] },
+    ];
+    const res = await fetchFn(cfg.celoRpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(batch),
+    });
+    if (res && res.ok) {
+      const payload = await res.json();
+      const rows = Array.isArray(payload) ? payload : [];
+      const byId = new Map(rows.map((r) => [r?.id, r?.result]));
+      const codeHex = typeof byId.get(1) === "string" ? byId.get(1) : "";
+      const eip7702Delegated = codeHex.toLowerCase().startsWith("0xef0100");
+      const delegatedTarget = eip7702Delegated && codeHex.length >= 48 ? `0x${codeHex.slice(8, 48)}` : null;
+      const grant = summarizeReceipt(proof.grantSessionTx, byId.get(2));
+      const exec = summarizeReceipt(proof.inCapExecutionTx, byId.get(3));
+      const revoke = summarizeReceipt(proof.killSwitchRevokeTx, byId.get(4));
+      const verifiedCount = [grant, exec, revoke].filter((r) => r.verifiedOnChain).length;
+      liveVerification = {
+        source: "celo_mainnet_rpc_live",
+        rpcUrl: cfg.celoRpcUrl,
+        eip7702Delegated,
+        delegatedTarget,
+        verifiedCount,
+        totalExpected: 3,
+        allReceiptsConfirmed: verifiedCount === 3,
+        receipts: { grantSession: grant, inCapExecution: exec, killSwitchRevoke: revoke },
+      };
+    }
+  } catch (err) {
+    liveVerification = { source: "rpc_error", error: String(err?.message || err).slice(0, 140), verifiedCount: 0, totalExpected: 3 };
+  }
+  return buildAltanaStatus(cfg, nowMs, liveVerification);
 }
 

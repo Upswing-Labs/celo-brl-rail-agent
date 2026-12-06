@@ -67,7 +67,7 @@ import {
   interpolateCorridorOutput,
   roundNum,
 } from "./corridor_fx.mjs";
-import { buildAgentMetadata, buildAltanaStatus, buildX402Challenge } from "./agent_metadata.mjs";
+import { buildAgentMetadata, buildAltanaStatusLive, buildX402Challenge } from "./agent_metadata.mjs";
 import { ICON_SVG, renderDashboardHtml } from "./dashboard_html.mjs";
 import { handleMcp } from "./mcp.mjs";
 
@@ -660,8 +660,8 @@ export function createWorker(deps = {}) {
         }
 
         if (request.method === "GET" && (path === "/altana" || path === "/api/altana/status")) {
-          return jsonResponse(buildAltanaStatus(cfg, nowFn()), 200, {
-            "Cache-Control": "public, max-age=60",
+          return jsonResponse(await buildAltanaStatusLive(cfg, { fetchFn, nowMs: nowFn() }), 200, {
+            "Cache-Control": "public, max-age=15",
           });
         }
 

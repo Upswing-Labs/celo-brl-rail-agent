@@ -146,7 +146,7 @@ flowchart TB
 - **Onchain Invariants Enforced on Wallet `0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7`:**
   - Daily spend caps: `5.00 USD₮`, `30 wBRL`, `0.50 CELO`.
   - Contract allowlist: `USD₮` (`approve`/`transfer`), `wBRL` (`approve`/`transfer`), `LimitOrderReactor`, `VaultOrderExecutor`, `Permit2`.
-  - Time-bounded TTL expiry + KeyStore registration (`0x83b3...d27c`) + 1-tx monotonic `revokeSession()` emergency kill-switch proven to block post-revoke agent execution onchain (`Key hash ... is unknown`).
+  - Time-bounded `24h` TTL expiry (`expiryUnix: 1795979137` / `2026-11-29T19:05:37Z`) + KeyStore registration (`0x83b3...d27c`) + zero-spend allowlisted `approve(LimitOrderReactor, 0)` session execution + 1-tx monotonic `revokeSession()` emergency kill-switch + strict `classifyPostRevokeError` verification confirming `"Key hash ... is unknown"` rejection (never treating network errors as valid revocations). All 3 TX receipts and live EIP-7702 delegation bytecode are independently verifiable via `GET /altana` and `node scripts/verify_altana_onchain.mjs`.
 - **Reproducible SDK Review Filed:** [`altananetwork/altana-sdk#177`](https://github.com/altananetwork/altana-sdk/issues/177) documenting 3 mainnet edge cases (nonce>0 EOA EIP-7702 auth, unitemized ~10% CELO KeyStore buffer in `quoteGrantSession`, and post-revoke `"unknown"` retryable error + `/wallet/` 404 vs `/account/`).
 
 ### 4.6 Agent Vault Zero-Credential Proxy & Spend Rules (`worker/src/agent_vault.mjs`)

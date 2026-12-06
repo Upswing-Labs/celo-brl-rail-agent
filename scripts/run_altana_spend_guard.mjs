@@ -42,6 +42,22 @@ const KEYSTORE_CONTROLLER_ABI = [
   },
 ];
 
+export function classifyPostRevokeError(err) {
+  const message = String(err?.message || err || "");
+  const code = err?.code || null;
+  const isRevokeOrKeyRejection =
+    /key\s*hash\s+0x[0-9a-f]+\s+is\s+unknown|revoked|session.*(invalid|expired|revoked)|invalid\s+session|unauthorized\s+session|not\s+a\s+valid\s+key/i.test(
+      message
+    ) || /SESSION_REVOKED|KEY_UNKNOWN|UNAUTHORIZED/i.test(String(code || ""));
+  return {
+    blockedAsExpected: isRevokeOrKeyRejection,
+    errorClass: isRevokeOrKeyRejection ? "session_revoked_or_unknown_key" : "network_or_unexpected_error",
+    threwError: true,
+    errorCode: code,
+    message,
+  };
+}
+
 export function buildZeroRuinSessionPermissions({
   usdtDailyLimit = 5_000_000n, // 5.00 USDt (6 dec)
   wbrlDailyLimit = 30_000_000_000_000_000_000n, // 30 wBRL (18 dec)
@@ -242,12 +258,7 @@ export async function runAltanaSpendGuard(argv = process.argv.slice(2)) {
       callsId: attempt.callsId ?? null,
     };
   } catch (err) {
-    postRevokeOutcome = {
-      blockedAsExpected: true,
-      threwError: true,
-      errorCode: err?.code || null,
-      message: String(err?.message || err),
-    };
+    postRevokeOutcome = classifyPostRevokeError(err);
   }
 
   // Optional sanity read of KeyStore controller fee for telemetry

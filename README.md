@@ -182,8 +182,12 @@ curl -i "https://upswing-brlrail.upswing-labs.workers.dev/v1/x402/guard-check?ta
 # Generates a fresh throwaway Ed25519 key in memory, signs per @selfxyz/agent-sdk spec, hits the live Worker,
 # and proves live Celo Mainnet SelfAgentRegistry lookup -> HTTP 403 `self_agent_not_verified_onchain`!
 node scripts/probe_self_gate_live.mjs
+
+# Reproducible Altana Smart Wallet Live Onchain Receipt & EIP-7702 Delegation Verifier (ZERO keys, ZERO npm install):
+# Queries Celo Mainnet RPC live for 0xcF1E...64a7 EIP-7702 bytecode + all 3 lifecycle TX receipts (grant, execute, revoke).
+node scripts/verify_altana_onchain.mjs
 ```
-*(Saved live proof receipt: [`evidence/self_agent_live_signed_403_proof.json`](./evidence/self_agent_live_signed_403_proof.json). Note: `SELF_CONTRACTS.SEPOLIA_REGISTRY` in `self_agent_id.mjs` is kept purely as a static reference constant; production runtime defaults exclusively to Celo Mainnet `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`.)*
+*(Saved live receipts: [`evidence/self_agent_live_signed_403_proof.json`](./evidence/self_agent_live_signed_403_proof.json) and [`evidence/altana_live_onchain_receipts.json`](./evidence/altana_live_onchain_receipts.json). Note: `SELF_CONTRACTS.SEPOLIA_REGISTRY` in `self_agent_id.mjs` is kept purely as a static reference constant; production runtime defaults exclusively to Celo Mainnet `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`. For Altana live runs: `inCapAgentExecution` executes a zero-spend allowlisted `approve(LimitOrderReactor, 0)` probe via the scoped session key, followed by 1-tx `revokeSession()` and strict post-revoke key-rejection verification; first-time Altana KeyStore 2× registration requires `>= 19.0 CELO` + `>= 0.25 USD₮` on a nonce-0 EOA.)*
 
 ### 3. Run Celo Mainnet Scripts (Safe Dry-Run by Default, `--live` to Broadcast)
 

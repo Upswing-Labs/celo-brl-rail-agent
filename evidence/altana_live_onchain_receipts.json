@@ -1,0 +1,62 @@
+{
+  "mode": "LIVE_ONCHAIN_RPC_VERIFICATION",
+  "chainId": 42220,
+  "rpcUrl": "https://forno.celo.org",
+  "smartWallet": {
+    "address": "0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+    "explorerUrl": "https://explorer.altana.network/account/0xcF1EDFB5C96b9Dd8718444C59BCC773FDF8364a7",
+    "status": "LIVE_CONFIRMED"
+  },
+  "eip7702Delegated": true,
+  "delegatedTarget": "0xc0f16888f4198f53892c53af859f673e23f26fa3",
+  "allReceiptsConfirmed": true,
+  "verifiedCount": 3,
+  "totalExpected": 3,
+  "receipts": {
+    "grantSession": {
+      "txHash": "0xf70a9c2f332892009f9b2ef5c31d887cccca9687404cd95609ba503169250401",
+      "verifiedOnChain": true,
+      "status": "success",
+      "blockNumber": 83992005,
+      "from": "0x53187eab26dad0e82598d4f7ac9c349665fb2faa",
+      "to": "0xaf140d0416a994aebb3fa6212b16ce6700f09751",
+      "gasUsed": 1638539
+    },
+    "inCapExecution": {
+      "txHash": "0x301b05e741ea8a45a834b573e7f7b21070baffa8463192f0cb5641be25b98109",
+      "verifiedOnChain": true,
+      "status": "success",
+      "blockNumber": 83992039,
+      "from": "0xde3136c489b3371de8180d4c94c0238150e2c5b4",
+      "to": "0xaf140d0416a994aebb3fa6212b16ce6700f09751",
+      "gasUsed": 187113
+    },
+    "killSwitchRevoke": {
+      "txHash": "0xce2763f4ebf0be12c03b5435d95f269f4c19287fec21638f132535a7d4d68ae1",
+      "verifiedOnChain": true,
+      "status": "success",
+      "blockNumber": 83992047,
+      "from": "0xde3136c489b3371de8180d4c94c0238150e2c5b4",
+      "to": "0xaf140d0416a994aebb3fa6212b16ce6700f09751",
+      "gasUsed": 173976
+    }
+  },
+  "spendGuardPolicy": {
+    "dailyCaps": {
+      "usdt": "5.00",
+      "wbrl": "30.00",
+      "celo": "0.50"
+    },
+    "expiryTtl": "24h (expiryUnix 1795979137 / 2026-11-29T19:05:37Z, revoked early via kill-switch)",
+    "allowlistedContracts": [
+      "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+      "0xD76f5Faf6888e24D9F04Bf92a0c8B921FE4390e0",
+      "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3",
+      "0x01b006d5c687bde182aa36F542f1f014144742e2",
+      "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    ],
+    "killSwitch": "1-tx revokeSession() on Account + KeyStore"
+  },
+  "productReviewIssue": "https://github.com/altananetwork/altana-sdk/issues/177",
+  "timestamp": "2026-12-06T07:17:56.804Z"
+}
