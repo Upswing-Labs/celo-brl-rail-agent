@@ -22,6 +22,7 @@ import {
   parseCliArgs,
   writeEvidence,
 } from "./lib/config.mjs";
+import { checkBeforePay } from "./lib/vet402.mjs";
 
 const DEFAULT_PATH = "/v1/social/x/posts/search";
 const DEFAULT_QUERY = "(BRL OR wBRL OR celo) -is:retweet";
@@ -98,6 +99,13 @@ export async function runUsebuyIntel(argv = process.argv.slice(2)) {
     );
   }
 
+  const vet402Check = await checkBeforePay(targetUrl, "POST");
+  if (vet402Check.checked && vet402Check.recommendation === "BLOCK") {
+    throw new Error(
+      `vet402 BLOCK: ${targetUrl} refused before payment (resource ${vet402Check.resourceId.slice(0, 12)}).`
+    );
+  }
+
   if (!isLive) {
     const dryReport = {
       mode: "DRY_RUN",
@@ -121,6 +129,7 @@ export async function runUsebuyIntel(argv = process.argv.slice(2)) {
         maxCapUsd: maxUsd,
         withinCap: requiredUsd <= maxUsd,
       },
+      vet402Check,
       nextLiveCommand:
         `CELO_AGENT_KEY_FILE=<path-to-key.json> node scripts/run_usebuy_intel.mjs --query "${query}" --live`,
       timestamp: new Date().toISOString(),
@@ -235,6 +244,7 @@ export async function runUsebuyIntel(argv = process.argv.slice(2)) {
     paidAmountAtomic: requiredAtomic.toString(),
     paidAmountUsd: requiredUsd,
     attributionTag: ATTRIBUTION_TAG,
+    vet402Check,
     settlementReceipt: paymentReceipt,
     resultSummary: {
       httpStatus: paidRes.status,
